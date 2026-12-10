@@ -1,6 +1,7 @@
 import youtubedl from "yt-dlp-exec";
 import path from "path";
 import fs from "fs";
+import { AUDIO_DIR } from "../../config/paths.js";
 
 /**
  * Clean up any leftover .part files from previous failed downloads.
@@ -21,7 +22,7 @@ function cleanPartFiles(dir: string, videoId: string) {
 }
 
 async function downloadAudio(url: string, videoId: string) {
-    const outputDir = path.join(process.cwd(), "..", "temp", "audio");
+    const outputDir = AUDIO_DIR;
 
     if (!fs.existsSync(outputDir)) {
         fs.mkdirSync(outputDir, { recursive: true });

@@ -1,17 +1,31 @@
-import express from "express"
-import path from "path";
+import express from "express";
+import config from "./config/config.js";
+import { CLIPS_DIR, VIDEO_DIR } from "./config/paths.js";
 import authRoutes from "./routes/auth.routes.js";
 import urlRoutes from "./routes/url.route.js";
-
+import videoRoutes from "./routes/video.routes.js";
 
 const app = express();
+app.disable("x-powered-by");
 
-// ─── CORS ────────────────────────────────────────────────
-// In production, restrict to your actual frontend domain.
-const FRONTEND_URL = process.env.FRONTEND_URL || "*";
-
+// ─── Security Headers & CORS ─────────────────────────────
 app.use((req, res, next) => {
-  res.header("Access-Control-Allow-Origin", FRONTEND_URL);
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+
+  const reqOrigin = req.headers.origin;
+  const allowAny = config.ALLOWED_ORIGINS.includes("*");
+
+  if (allowAny) {
+    res.header("Access-Control-Allow-Origin", "*");
+  } else if (reqOrigin && config.ALLOWED_ORIGINS.includes(reqOrigin)) {
+    res.header("Access-Control-Allow-Origin", reqOrigin);
+    res.header("Vary", "Origin");
+  } else if (config.ALLOWED_ORIGINS[0]) {
+    res.header("Access-Control-Allow-Origin", config.ALLOWED_ORIGINS[0]);
+  }
+
   res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization");
   res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
   if (req.method === "OPTIONS") {
@@ -20,14 +34,15 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.json());
+app.use(express.json({ limit: "1mb" }));
 
 // ─── Rate Limiting (simple in-memory) ────────────────────
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
-const RATE_LIMIT_WINDOW_MS = 60_000; // 1 minute
-const RATE_LIMIT_MAX = 5; // 5 requests per minute per IP
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX = 10;
 
 function rateLimiter(req: express.Request, res: express.Response, next: express.NextFunction) {
+  if (req.method === "GET") return next();
   const ip = req.ip || req.socket.remoteAddress || "unknown";
   const now = Date.now();
   const entry = rateLimitMap.get(ip);
@@ -48,14 +63,14 @@ function rateLimiter(req: express.Request, res: express.Response, next: express.
   return next();
 }
 
-// Apply rate limiter to the heavy pipeline endpoint
 app.use("/api/v1/url", rateLimiter);
+app.use("/api/v1/jobs", rateLimiter);
+app.use("/api/v1/register", rateLimiter);
+app.use("/api/v1/login", rateLimiter);
 
 // ─── Static File Serving ─────────────────────────────────
-// Serve generated clips and source videos as static files
-const tempRoot = path.join(process.cwd(), "..", "temp");
-app.use("/media/clips", express.static(path.join(tempRoot, "clips")));
-app.use("/media/video", express.static(path.join(tempRoot, "video")));
+app.use("/media/clips", express.static(CLIPS_DIR));
+app.use("/media/video", express.static(VIDEO_DIR));
 
 // ─── Health Check ────────────────────────────────────────
 app.get("/health", (req, res) => {
@@ -70,6 +85,7 @@ app.get("/health", (req, res) => {
 // ─── Routes ──────────────────────────────────────────────
 app.use("/api/v1", authRoutes);
 app.use("/api/v1", urlRoutes);
+app.use("/api/v1", videoRoutes);
 
 app.get("/", (req, res) => {
   res.status(200).json({
@@ -77,10 +93,11 @@ app.get("/", (req, res) => {
     message: "Shortify Backend API — Running",
     docs: {
       health: "/health",
+      jobs: "POST /api/v1/jobs | GET /api/v1/jobs/:jobId",
       pipeline: "POST /api/v1/url",
       auth: "/api/v1/register | /api/v1/login",
     },
   });
 });
 
-export default app
+export default app;

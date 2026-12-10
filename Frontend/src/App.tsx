@@ -8,26 +8,42 @@ import { AuthPage } from './pages/AuthPage';
 import { CreatorStudio } from './pages/CreatorStudio';
 import { LandingPage } from './pages/LandingPage';
 import { UrlPage } from './pages/UrlPage';
+import { useSession } from './lib/session-context';
 import type { ViewMode } from './types';
 
 export function App() {
-  
-  // Checkout Modal State
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
-  const [selectedPlan, setSelectedPlan] = useState({ name: 'Pro Viral', price: '$29/mo' });
+  const [selectedPlan, setSelectedPlan] = useState({ name: 'Creator Lifetime', price: '$49 one-time' });
 
   const navigate = useNavigate();
   const location = useLocation();
+  const { setLastWorkRoute } = useSession();
+
   useEffect(() => {
-    const page = location.pathname === '/signup' ? 'Sign up' : location.pathname === '/signin' ? 'Sign in' : 'Creator Studio';
+    const page =
+      location.pathname === '/signup'
+        ? 'Sign up'
+        : location.pathname === '/signin'
+          ? 'Sign in'
+          : location.pathname === '/url'
+            ? 'Studio Pipeline'
+            : 'Creator Studio';
     document.title = `${page} · Shortify`;
-    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
-    else window.scrollTo(0, 0);
-  }, [location.pathname, location.hash]);
+
+    if (location.pathname === '/url' || location.pathname.startsWith('/studio')) {
+      setLastWorkRoute(`${location.pathname}${location.search}`);
+    }
+
+    if (location.hash) {
+      document.getElementById(location.hash.slice(1))?.scrollIntoView();
+    } else if (!location.search.includes('clip=')) {
+      window.scrollTo(0, 0);
+    }
+  }, [location.pathname, location.search, location.hash, setLastWorkRoute]);
 
   const viewMode: ViewMode = location.pathname.startsWith('/studio') ? 'dashboard' : 'landing';
 
-  const handleOpenPricing = (planName = 'Pro Viral', price = '$29/mo') => {
+  const handleOpenPricing = (planName = 'Creator Lifetime', price = '$49 one-time') => {
     setSelectedPlan({ name: planName, price });
     setIsCheckoutOpen(true);
   };
@@ -39,8 +55,6 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-app-bg text-app-text flex flex-col font-sans">
-      
-      {/* Navigation Bar */}
       <Navbar
         viewMode={viewMode}
         setViewMode={(mode) => {
@@ -49,7 +63,6 @@ export function App() {
         onOpenPricing={() => handleOpenPricing()}
       />
 
-      {/* Main Content */}
       <main className="flex-1">
         <Routes>
           <Route path="/" element={<LandingPage onOpenPricing={handleOpenPricing} />} />
@@ -57,17 +70,14 @@ export function App() {
         </Routes>
       </main>
 
-      {/* Footer */}
       <Footer />
 
-      {/* Checkout Modal */}
       <CheckoutModal
         isOpen={isCheckoutOpen}
         onClose={() => setIsCheckoutOpen(false)}
         planName={selectedPlan.name}
         price={selectedPlan.price}
       />
-
     </div>
   );
 }

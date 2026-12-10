@@ -33,3 +33,4 @@ typing_extensions==4.16.0
 uvicorn==0.51.0
 google-genai>=0.2.0
 python-dotenv>=1.0.0
+python-multipart>=0.0.9

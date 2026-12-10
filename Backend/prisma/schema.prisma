@@ -7,48 +7,74 @@ datasource db {
   provider = "postgresql"
 }
 
-model User {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  name      String?
-  password  String
-  createdAt DateTime @default(now())
+enum PlanTier {
+  FREE
+  CREATOR
+  AGENCY
+}
 
-  videos    Video[]
+model User {
+  id          String    @id @default(cuid())
+  email       String    @unique
+  name        String?
+  password    String
+  plan        PlanTier  @default(FREE)
+  licenseKey  String?   @unique
+  purchasedAt DateTime?
+  creditsUsed Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  videos      Video[]
 }
 
 model Video {
-  id          String   @id @default(cuid())
-  userId      String
-  user        User     @relation(fields: [userId], references: [id])
+  id           String      @id @default(cuid())
+  userId       String?
+  user         User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
 
-  title       String?
-  sourceUrl   String              // original uploaded/raw video location
-  duration    Float?              // in seconds, filled after processing
-  status      VideoStatus @default(UPLOADED)
-  createdAt   DateTime @default(now())
+  youtubeId    String?
+  title        String?
+  channelTitle String?
+  thumbnail    String?
+  durationIso  String?
+  sourceUrl    String
+  videoUrl     String?
+  transcript   String?
+  segments     Json?
+  language     String?
+  duration     Float?
+  status       VideoStatus @default(UPLOADED)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
 
-  clips       Clip[]
-  jobs        Job[]
+  clips        Clip[]
+  jobs         Job[]
+
+  @@index([userId, createdAt])
 }
 
 model Clip {
   id           String   @id @default(cuid())
   videoId      String
-  video        Video    @relation(fields: [videoId], references: [id])
+  video        Video    @relation(fields: [videoId], references: [id], onDelete: Cascade)
 
-  startTime    Float               // seconds into source video
+  clipIndex    Int      @default(1)
+  filename     String?
+  startTime    Float
   endTime      Float
-  outputUrl    String?             // rendered clip location (S3/local)
-  score        Float?              // Claude-assigned highlight score
-  reasoning    String?             // why Claude picked this segment
+  outputUrl    String?
+  score        Float?
+  reasoning    String?
   createdAt    DateTime @default(now())
+
+  @@index([videoId])
 }
 
 model Job {
   id          String     @id @default(cuid())
   videoId     String
-  video       Video      @relation(fields: [videoId], references: [id])
+  video       Video      @relation(fields: [videoId], references: [id], onDelete: Cascade)
 
   stage       JobStage
   status      JobStatus  @default(PENDING)

@@ -93,7 +93,7 @@ function getVideoId(rawUrl: string): string {
 
     // ── /shorts/<id>, /embed/<id>, /live/<id>, /v/<id> ──
     const pathPrefixes = ["shorts", "embed", "live", "v"];
-    if (pathPrefixes.includes(parts[0]) && parts[1] && isValidVideoId(parts[1])) {
+    if (parts[0] && pathPrefixes.includes(parts[0]) && parts[1] && isValidVideoId(parts[1])) {
         return parts[1];
     }
 

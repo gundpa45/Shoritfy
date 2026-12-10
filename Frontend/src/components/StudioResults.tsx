@@ -1,16 +1,18 @@
 import { useState, useRef, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Play, Pause, Download, ArrowLeft, Clock, Eye,
   Sparkles, FileText, ChevronDown, ChevronUp,
   Volume2, VolumeX, BarChart3, Film, Zap, Globe,
-  ExternalLink, CheckCircle2
+  ExternalLink, CheckCircle2, RefreshCw
 } from 'lucide-react';
-
-const BACKEND_URL = 'http://localhost:3200';
+import { mediaUrl } from '../lib/api';
+import { useSession } from '../lib/session-context';
 
 export interface ApiData {
   success: boolean;
   data: {
+    id?: string;
     videoId: string;
     sourceUrl: string;
     videoDetails: {
@@ -30,6 +32,7 @@ export interface ApiData {
       start: number;
       end: number;
       score: number;
+      reasoning?: string;
       index: number;
     }>;
     transcript: string;
@@ -44,7 +47,9 @@ export interface ApiData {
 
 interface StudioResultsProps {
   apiData: ApiData;
+  workspaceKey?: string;
   onBack: () => void;
+  onReprocess?: () => void;
 }
 
 function formatSeconds(s: number): string {
@@ -246,23 +251,55 @@ function VideoPlayer({
 }
 
 // ─── Main Component ───
-export const StudioResults = ({ apiData, onBack }: StudioResultsProps) => {
+export const StudioResults = ({ apiData, workspaceKey, onBack, onReprocess }: StudioResultsProps) => {
   const { data } = apiData;
-  const [selectedClipIdx, setSelectedClipIdx] = useState(0);
-  const [showTranscript, setShowTranscript] = useState(false);
-  const [showSourceVideo, setShowSourceVideo] = useState(false);
+  const resolvedKey = workspaceKey || `video:${data.id || data.videoId}`;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { getWorkspaceState, setWorkspaceState } = useSession();
+
+  const savedUi = getWorkspaceState(resolvedKey);
+  const clipParamRaw = Number(searchParams.get('clip'));
+  const initialIdx =
+    Number.isInteger(clipParamRaw) && clipParamRaw >= 1 && clipParamRaw <= data.clips.length
+      ? clipParamRaw - 1
+      : Math.min(savedUi.selectedClipIdx, Math.max(0, data.clips.length - 1));
+
+  const [selectedClipIdx, setSelectedClipIdx] = useState(initialIdx);
+  const [showTranscript, setShowTranscript] = useState(savedUi.showTranscript);
+  const [showSourceVideo, setShowSourceVideo] = useState(savedUi.showSourceVideo);
   const [downloadingIdx, setDownloadingIdx] = useState<number | null>(null);
   const [downloadError, setDownloadError] = useState('');
 
+  // Keep clip selection & toggles synced with URL + sessionStorage across Back/Forward
+  const handleSelectClip = (idx: number) => {
+    setSelectedClipIdx(idx);
+    setWorkspaceState(resolvedKey, { selectedClipIdx: idx });
+    const next = new URLSearchParams(searchParams);
+    next.set('clip', String(idx + 1));
+    setSearchParams(next, { replace: true });
+  };
+
+  const toggleTranscript = () => {
+    const nextVal = !showTranscript;
+    setShowTranscript(nextVal);
+    setWorkspaceState(resolvedKey, { showTranscript: nextVal });
+  };
+
+  const toggleSourceVideo = () => {
+    const nextVal = !showSourceVideo;
+    setShowSourceVideo(nextVal);
+    setWorkspaceState(resolvedKey, { showSourceVideo: nextVal });
+  };
+
   const selectedClip = data.clips[selectedClipIdx];
-  const clipVideoUrl = selectedClip ? `${BACKEND_URL}${selectedClip.clip_url}` : '';
-  const sourceVideoUrl = `${BACKEND_URL}${data.videoUrl}`;
+  const clipVideoUrl = selectedClip ? mediaUrl(selectedClip.clip_url) : '';
+  const sourceVideoUrl = mediaUrl(data.videoUrl);
 
   const handleDownload = async (clip: ApiData['data']['clips'][0], idx: number) => {
     setDownloadingIdx(idx);
     setDownloadError('');
     try {
-      const url = `${BACKEND_URL}${clip.clip_url}`;
+      const url = mediaUrl(clip.clip_url);
       const resp = await fetch(url);
       if (!resp.ok) throw new Error(`Download failed (${resp.status})`);
       const blob = await resp.blob();
@@ -296,7 +333,7 @@ export const StudioResults = ({ apiData, onBack }: StudioResultsProps) => {
           className="flex items-center gap-2 text-app-muted hover:text-app-text text-sm font-medium transition-colors cursor-pointer group"
         >
           <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-          New Video
+          Back to Creator Studio
         </button>
         <div className="flex items-center gap-3 flex-wrap">
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-app-surface border border-app-border text-xs font-mono">
@@ -311,6 +348,17 @@ export const StudioResults = ({ apiData, onBack }: StudioResultsProps) => {
             <Film className="w-3.5 h-3.5 text-app-accent" />
             {data.clips.length} Clips Generated
           </div>
+          {onReprocess && (
+            <button
+              type="button"
+              onClick={onReprocess}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-app-surface border border-app-border text-xs font-mono text-app-muted hover:text-app-text hover:border-app-accent transition-colors cursor-pointer"
+              title="Run fresh clip extraction"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-app-accent" />
+              Re-process
+            </button>
+          )}
         </div>
       </div>
 
@@ -321,7 +369,7 @@ export const StudioResults = ({ apiData, onBack }: StudioResultsProps) => {
           {/* Thumbnail */}
           <div
             className="shrink-0 w-full lg:w-52 aspect-video rounded-xl overflow-hidden bg-app-surface cursor-pointer relative group/thumb"
-            onClick={() => setShowSourceVideo(!showSourceVideo)}
+            onClick={toggleSourceVideo}
           >
             <img
               src={data.videoDetails.thumbnail}
@@ -396,7 +444,7 @@ export const StudioResults = ({ apiData, onBack }: StudioResultsProps) => {
                   key={clip.index}
                   clip={clip}
                   isSelected={idx === selectedClipIdx}
-                  onClick={() => setSelectedClipIdx(idx)}
+                  onClick={() => handleSelectClip(idx)}
                 />
               ))}
               {data.clips.length === 0 && (
@@ -445,6 +493,11 @@ export const StudioResults = ({ apiData, onBack }: StudioResultsProps) => {
                   </div>
                 </div>
                 <VideoPlayer src={clipVideoUrl} />
+                {selectedClip.reasoning && (
+                  <p className="mt-3 text-xs font-mono text-app-muted px-3 py-2 rounded-xl bg-app-raised border border-app-border">
+                    <strong className="text-app-accent">Hook reason:</strong> {selectedClip.reasoning}
+                  </p>
+                )}
               </div>
 
               {/* Action Bar */}
@@ -470,7 +523,6 @@ export const StudioResults = ({ apiData, onBack }: StudioResultsProps) => {
                 </button>
                 <button
                   onClick={() => {
-                    // Download all clips sequentially
                     data.clips.forEach((c, i) => setTimeout(() => handleDownload(c, i), i * 500));
                   }}
                   className="py-3.5 px-6 rounded-2xl bg-app-surface border border-app-border hover:border-app-border text-app-text text-sm font-bold font-display flex items-center justify-center gap-3 cursor-pointer transition-all"
@@ -491,7 +543,7 @@ export const StudioResults = ({ apiData, onBack }: StudioResultsProps) => {
                     {data.clips.map((clip, idx) => (
                       <button
                         key={clip.index}
-                        onClick={() => setSelectedClipIdx(idx)}
+                        onClick={() => handleSelectClip(idx)}
                         className={`relative rounded-xl overflow-hidden border transition-all cursor-pointer group/mini aspect-video ${
                           idx === selectedClipIdx
                             ? 'border-app-accent/50 shadow-[0_0_15px_rgba(139,234,216,0.1)]'
@@ -499,7 +551,7 @@ export const StudioResults = ({ apiData, onBack }: StudioResultsProps) => {
                         }`}
                       >
                         <video
-                          src={`${BACKEND_URL}${clip.clip_url}`}
+                          src={mediaUrl(clip.clip_url)}
                           muted
                           playsInline
                           preload="metadata"
@@ -543,7 +595,7 @@ export const StudioResults = ({ apiData, onBack }: StudioResultsProps) => {
           {data.transcript && (
             <div className="rounded-2xl bg-app-surface border border-app-border overflow-hidden">
               <button
-                onClick={() => setShowTranscript(!showTranscript)}
+                onClick={toggleTranscript}
                 className="w-full flex items-center justify-between p-5 cursor-pointer hover:bg-app-surface transition-colors"
               >
                 <div className="flex items-center gap-3">
@@ -567,7 +619,6 @@ export const StudioResults = ({ apiData, onBack }: StudioResultsProps) => {
                 <div className="px-5 pb-5 max-h-96 overflow-y-auto">
                   <div className="space-y-1.5">
                     {data.segments.map((seg, i) => {
-                      // Highlight segments that fall within any clip
                       const inClip = data.clips.some(
                         (c) => seg.start >= c.start && seg.end <= c.end
                       );

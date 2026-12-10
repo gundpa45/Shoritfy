@@ -2,32 +2,32 @@ import type { Clip } from './types';
 
 export const SAMPLE_URLS = [
   {
-    name: 'Lex Fridman & Sam Altman',
-    url: 'https://youtube.com/watch?v=sample-lex-altman',
-    duration: '2h 14m',
-    title: 'The Future of AI & Human Consciousness',
-    clipsCount: 8,
+    name: 'Beat Procrastination (2m)',
+    url: 'https://www.youtube.com/watch?v=0CmtDk-joT4',
+    duration: '2m 11s',
+    title: 'Two 2-minute Rules to Beat Procrastination',
+    clipsCount: 3,
   },
   {
-    name: 'MrBeast Secret to 100M Views',
-    url: 'https://youtube.com/watch?v=sample-mrbeast-viral',
-    duration: '45m 12s',
-    title: 'How I Built a $500M YouTube Empire',
-    clipsCount: 12,
+    name: 'Open Source AI Setup',
+    url: 'https://www.youtube.com/watch?v=92kMgGv5TNU',
+    duration: '8m 15s',
+    title: 'How to USE the #1 Open Source Model',
+    clipsCount: 5,
   },
   {
-    name: 'Huberman Lab: Dopamine Reset',
-    url: 'https://youtube.com/watch?v=sample-huberman-dopamine',
-    duration: '1h 38m',
-    title: 'Master Your Focus and Neural Drive',
-    clipsCount: 6,
+    name: 'Me at the zoo (Classic)',
+    url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw',
+    duration: '0m 19s',
+    title: 'Me at the zoo',
+    clipsCount: 1,
   },
   {
-    name: 'Alex Hormozi $100M Leads',
-    url: 'https://youtube.com/watch?v=sample-hormozi-leads',
-    duration: '1h 05m',
-    title: 'How to Get Unlimited Customers for Free',
-    clipsCount: 10,
+    name: 'Crazy4U Music Video',
+    url: 'https://www.youtube.com/watch?v=efvZkV53RbU',
+    duration: '3m 10s',
+    title: 'Crazy4U (Official Video)',
+    clipsCount: 4,
   }
 ];
 

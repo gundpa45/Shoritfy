@@ -1,26 +1,71 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { MOCK_CLIPS } from '../mockData';
 import type { Clip } from '../types';
 import { Download, Type, FolderKanban, Plus, Share2, BarChart3, ArrowLeft, Maximize, Play, Settings } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { ThemeSwitcher } from '../theme/ThemeSwitcher';
+import { useSession } from '../lib/session-context';
+import { useAuth } from '../lib/auth-context';
+import { parseYouTubeUrl } from '../lib/youtube';
 
 interface DashboardViewProps {
   onBackToLanding: () => void;
 }
 
 export const DashboardView = ({ onBackToLanding }: DashboardViewProps) => {
-  const [searchParams] = useSearchParams();
-  const [activeClip, setActiveClip] = useState<Clip>(() => MOCK_CLIPS.find(clip => clip.id === searchParams.get('clip')) || MOCK_CLIPS[0]);
-  const [captionStyle, setCaptionStyle] = useState<'hormozi' | 'beast' | 'minimal' | 'neon'>('hormozi');
-  const [newUrl, setNewUrl] = useState('');
-  const [editableTranscript, setEditableTranscript] = useState(activeClip.transcriptSnippet);
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { user } = useAuth();
+  const { demoState, updateDemoState, draftUrl, setDraftUrl, recordActivity } = useSession();
+
+  const targetClipId = searchParams.get('clip') || demoState.clipId;
+  const [activeClip, setActiveClip] = useState<Clip>(
+    () => MOCK_CLIPS.find((clip) => clip.id === targetClipId) || MOCK_CLIPS[0],
+  );
+  const [captionStyle, setCaptionStyle] = useState<'hormozi' | 'beast' | 'minimal' | 'neon'>(
+    demoState.captionStyle,
+  );
+  const [editableTranscript, setEditableTranscript] = useState(
+    () => demoState.customTranscripts[activeClip.id] ?? activeClip.transcriptSnippet,
+  );
   const [isPlaying, setIsPlaying] = useState(false);
 
   const handleSelectClip = (clip: Clip) => {
     setActiveClip(clip);
-    setEditableTranscript(clip.transcriptSnippet);
+    setEditableTranscript(demoState.customTranscripts[clip.id] ?? clip.transcriptSnippet);
+    updateDemoState({ clipId: clip.id });
+    const next = new URLSearchParams(searchParams);
+    next.set('clip', clip.id);
+    setSearchParams(next, { replace: true });
+    recordActivity({
+      kind: 'editor',
+      title: 'Inspecting sample clip',
+      detail: clip.title,
+      route: `/studio/demo?clip=${encodeURIComponent(clip.id)}`,
+    });
+  };
+
+  const handleTranscriptChange = (nextText: string) => {
+    setEditableTranscript(nextText);
+    updateDemoState({
+      customTranscripts: {
+        ...demoState.customTranscripts,
+        [activeClip.id]: nextText,
+      },
+    });
+  };
+
+  const handleStyleChange = (style: 'hormozi' | 'beast' | 'minimal' | 'neon') => {
+    setCaptionStyle(style);
+    updateDemoState({ captionStyle: style });
+  };
+
+  const handleImportUrl = () => {
+    const parsed = parseYouTubeUrl(draftUrl);
+    if (!parsed) return;
+    setDraftUrl(parsed.canonicalUrl);
+    navigate(`/url?video=${encodeURIComponent(parsed.canonicalUrl)}`);
   };
 
   const handleExport = () => {
@@ -32,9 +77,10 @@ export const DashboardView = ({ onBackToLanding }: DashboardViewProps) => {
     alert(`Exporting "${activeClip.title}" in 4K 60FPS! Scheduled for publication.`);
   };
 
+  const initials = (user?.name || user?.email || 'Shortify').slice(0, 2).toUpperCase();
+
   return (
     <div className="min-h-screen bg-app-bg text-app-text font-sans flex flex-col selection:bg-[#8BEAD8]/30">
-      
       {/* SaaS Workspace Top Bar - Premium Dark */}
       <header className="border-b border-app-border bg-app-bg/80 backdrop-blur-xl px-6 py-4 flex items-center justify-between sticky top-0 z-50">
         <div className="flex items-center gap-6">
@@ -44,7 +90,7 @@ export const DashboardView = ({ onBackToLanding }: DashboardViewProps) => {
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          
+
           <div className="flex items-center gap-3">
             <div className="relative flex h-3 w-3">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#8BEAD8] opacity-60"></span>
@@ -52,7 +98,7 @@ export const DashboardView = ({ onBackToLanding }: DashboardViewProps) => {
             </div>
             <span className="text-base font-black font-display text-app-text tracking-wide">Studio<span className="text-app-accent">SaaS</span></span>
             <span className="px-2.5 py-1 rounded-lg bg-[#8BEAD8]/10 text-app-accent text-[10px] uppercase font-mono font-bold tracking-widest border border-app-accent/20">
-              Pro
+              {user?.plan || 'DEMO'}
             </span>
           </div>
         </div>
@@ -62,18 +108,17 @@ export const DashboardView = ({ onBackToLanding }: DashboardViewProps) => {
           <div className="relative flex-1">
             <input
               type="text"
-              value={newUrl}
-              onChange={(e) => setNewUrl(e.target.value)}
+              value={draftUrl}
+              onChange={(e) => setDraftUrl(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleImportUrl();
+              }}
               placeholder="Paste YouTube video URL to generate clips..."
               className="w-full px-4 py-2 bg-transparent text-sm text-app-text placeholder-app-subtle focus:outline-none font-mono"
             />
           </div>
           <button
-            onClick={() => {
-              if (newUrl) {
-                window.location.href = `/url?video=${encodeURIComponent(newUrl)}`;
-              }
-            }}
+            onClick={handleImportUrl}
             className="bg-white text-black hover:bg-[#8BEAD8] px-5 py-2 rounded-xl text-xs font-bold font-display uppercase tracking-wider flex items-center gap-2 cursor-pointer transition-colors shadow-lg"
           >
             <Plus className="w-4 h-4" /> Import
@@ -86,14 +131,13 @@ export const DashboardView = ({ onBackToLanding }: DashboardViewProps) => {
             <Settings className="w-5 h-5" />
           </button>
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-app-raised to-app-surface border border-app-border flex items-center justify-center font-black text-sm text-app-accent shadow-inner cursor-pointer hover:border-app-accent/50 transition-colors">
-            JD
+            {initials}
           </div>
         </div>
       </header>
 
       {/* Main Workspace Layout */}
       <div className="flex-1 flex overflow-hidden">
-        
         {/* Left Sidebar - Clip Navigation */}
         <aside className="w-[320px] shrink-0 border-r border-app-border bg-app-bg flex flex-col">
           <div className="p-6 pb-2">
@@ -118,7 +162,7 @@ export const DashboardView = ({ onBackToLanding }: DashboardViewProps) => {
                   <div className="absolute left-0 top-0 bottom-0 w-1 bg-[#8BEAD8] shadow-[0_0_10px_rgba(139,234,216,0.8)]"></div>
                 )}
                 <div className="flex items-center justify-between text-[10px] font-mono font-bold uppercase tracking-widest text-app-subtle mb-3">
-                  <span className={activeClip.id === clip.id ? "text-app-text" : ""}>{clip.duration}</span>
+                  <span className={activeClip.id === clip.id ? 'text-app-text' : ''}>{clip.duration}</span>
                   <span className={`px-2 py-1 rounded border ${
                     activeClip.id === clip.id ? 'bg-[#8BEAD8]/10 text-app-accent border-app-accent/20' : 'bg-app-bg border-app-border text-app-subtle'
                   }`}>
@@ -136,14 +180,14 @@ export const DashboardView = ({ onBackToLanding }: DashboardViewProps) => {
 
           <div className="p-6 border-t border-app-border bg-app-surface">
             <div className="flex items-center justify-between text-xs font-bold font-display text-app-text mb-2 uppercase tracking-wide">
-              <span>GPU Rendering Time</span>
-              <span className="text-app-accent">80% Left</span>
+              <span>Sample Studio Mode</span>
+              <span className="text-app-accent">Synced</span>
             </div>
             <div className="h-2 w-full bg-app-bg rounded-full overflow-hidden border border-app-border shadow-inner mb-2">
               <div className="h-full bg-gradient-to-r from-[#8BEAD8]/50 to-[#8BEAD8] w-4/5 rounded-full" />
             </div>
             <p className="text-[10px] text-app-subtle font-mono uppercase tracking-widest">
-              240 / 300 Mins Remaining
+              Session edits preserved across navigation
             </p>
           </div>
         </aside>
@@ -151,9 +195,8 @@ export const DashboardView = ({ onBackToLanding }: DashboardViewProps) => {
         {/* Center Canvas - Premium Editor */}
         <main className="theme-media flex-1 bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')] relative overflow-hidden flex items-center justify-center">
           <div className="absolute inset-0 bg-gradient-to-b from-app-bg/80 via-app-bg/95 to-app-bg"></div>
-          
+
           <div className="relative z-10 w-full max-w-[400px] flex flex-col items-center">
-            
             <div className="w-full flex items-center justify-between mb-6 px-4">
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse"></span>
@@ -165,7 +208,6 @@ export const DashboardView = ({ onBackToLanding }: DashboardViewProps) => {
             </div>
 
             <div className="w-full aspect-[9/16] bg-app-bg rounded-[3rem] border-8 border-app-border p-2 shadow-[0_30px_60px_rgba(0,0,0,0.9)] relative flex flex-col justify-between overflow-hidden group">
-              
               <div className="relative w-full h-full rounded-[2.25rem] overflow-hidden bg-black flex items-center justify-center">
                 <video
                   src={activeClip.videoUrl}
@@ -225,13 +267,11 @@ export const DashboardView = ({ onBackToLanding }: DashboardViewProps) => {
               {/* iPhone Bottom Bar */}
               <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 w-1/3 h-1.5 bg-app-raised/50 rounded-full z-40 backdrop-blur-sm"></div>
             </div>
-
           </div>
         </main>
 
         {/* Right Sidebar - Inspector Panel */}
         <aside className="w-[400px] shrink-0 border-l border-app-border bg-app-bg p-6 flex flex-col gap-6 overflow-y-auto custom-scrollbar">
-          
           <div className="rounded-[2rem] bg-app-surface border border-app-border p-6 shadow-lg">
             <label className="block text-xs font-mono font-bold text-app-subtle uppercase tracking-widest mb-4 flex items-center gap-2">
               <BarChart3 className="w-4 h-4 text-app-accent" /> Virality Retention Score
@@ -246,7 +286,7 @@ export const DashboardView = ({ onBackToLanding }: DashboardViewProps) => {
               {activeClip.hookSummary}
             </p>
           </div>
-          
+
           <div className="rounded-[2rem] bg-app-surface border border-app-border p-6 shadow-lg">
             <label className="block text-xs font-mono font-bold text-app-subtle uppercase tracking-widest mb-4 flex items-center gap-2">
               <Type className="w-4 h-4 text-app-text" /> Caption Engine
@@ -254,7 +294,7 @@ export const DashboardView = ({ onBackToLanding }: DashboardViewProps) => {
             <textarea
               rows={3}
               value={editableTranscript}
-              onChange={(e) => setEditableTranscript(e.target.value)}
+              onChange={(e) => handleTranscriptChange(e.target.value)}
               className="w-full p-4 bg-app-bg border border-app-border rounded-2xl text-sm text-app-text font-mono focus:outline-none focus:border-app-accent/50 shadow-inner resize-none mb-5"
             />
 
@@ -263,11 +303,11 @@ export const DashboardView = ({ onBackToLanding }: DashboardViewProps) => {
                 { id: 'hormozi', name: 'Hormozi' },
                 { id: 'beast', name: 'MrBeast' },
                 { id: 'neon', name: 'Neon' },
-                { id: 'minimal', name: 'Minimal' }
+                { id: 'minimal', name: 'Minimal' },
               ].map((style) => (
                 <button
                   key={style.id}
-                  onClick={() => setCaptionStyle(style.id as any)}
+                  onClick={() => handleStyleChange(style.id as 'hormozi' | 'beast' | 'minimal' | 'neon')}
                   className={`py-3 px-2 rounded-xl text-center text-xs font-bold font-display uppercase tracking-wide border transition-all cursor-pointer ${
                     captionStyle === style.id
                       ? 'bg-gradient-to-br from-[#8BEAD8]/10 to-transparent border-app-accent text-app-accent shadow-[0_0_15px_rgba(139,234,216,0.1)]'
@@ -295,9 +335,7 @@ export const DashboardView = ({ onBackToLanding }: DashboardViewProps) => {
               <Share2 className="w-4 h-4 text-app-accent" /> Publish to Socials
             </button>
           </div>
-
         </aside>
-
       </div>
     </div>
   );

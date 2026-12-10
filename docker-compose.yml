@@ -1,0 +1,86 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: shortify-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-shortify}
+    # Mapped to 5433 on host to avoid colliding with local PostgreSQL on 5432
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - shortify_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-shortify}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  ai-service:
+    build:
+      context: ./AI-Service
+      dockerfile: Dockerfile
+    container_name: shortify-ai-service
+    restart: unless-stopped
+    environment:
+      PORT: 8000
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-replace_with_your_gemini_api_key}
+      AI_SERVICE_API_KEY: ${AI_SERVICE_API_KEY:-shortify-internal-docker-key}
+      ALLOWED_ORIGINS: ${AI_ALLOWED_ORIGINS:-http://localhost:3200,http://localhost:5173}
+      WHISPER_MODEL_SIZE: ${WHISPER_MODEL_SIZE:-base}
+      FFMPEG_MAX_WORKERS: ${FFMPEG_MAX_WORKERS:-1}
+      SHORTIFY_CLIPS_DIR: /tmp/shortify/clips
+      SHORTIFY_UPLOAD_DIR: /tmp/shortify/uploads
+    ports:
+      - "${AI_PORT:-8000}:8000"
+    volumes:
+      - shortify_whisper_cache:/root/.cache/huggingface
+      - shortify_media:/app/temp
+
+  backend:
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+    container_name: shortify-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ai-service:
+        condition: service_healthy
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3200
+      DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/shortify}
+      JWT_SECRET: ${JWT_SECRET:-shortify-local-docker-jwt-secret-change-in-production}
+      YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
+      AI_SERVICE_URL: http://ai-service:8000
+      AI_SERVICE_API_KEY: ${AI_SERVICE_API_KEY:-shortify-internal-docker-key}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      SHORTIFY_TEMP_DIR: /app/temp
+    ports:
+      - "${BACKEND_PORT:-3200}:3200"
+    volumes:
+      - shortify_media:/app/temp
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:3200}
+    container_name: shortify-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+
+volumes:
+  shortify_pgdata:
+  shortify_media:
+  shortify_whisper_cache:

@@ -16,10 +16,10 @@ if not GEMINI_API_KEY:
 # Google GenAI client (newer SDK)
 client = genai.Client(api_key=GEMINI_API_KEY)
 
-# Generation config
+# Generation config (higher token budget avoids truncated JSON responses)
 config = types.GenerateContentConfig(
     temperature=0.1,
-    max_output_tokens=1024,
+    max_output_tokens=2048,
     response_mime_type="application/json",
 )
 

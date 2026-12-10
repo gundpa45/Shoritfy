@@ -3,3 +3,7 @@ node_modules
 .env
 
 /generated/prisma
+*.mp3
+*.mp4
+*.part
+temp/

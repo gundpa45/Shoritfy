@@ -1,120 +1,233 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { ProcessingState } from '../components/ProcessingState';
-import { StudioResults } from '../components/StudioResults';
-import type { ApiData } from '../components/StudioResults';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3200';
-
-/** Ping backend /health with retries — handles Render cold starts (30-60s wake-up). */
-async function waitForBackend(signal: AbortSignal, onStatus: (msg: string) => void): Promise<void> {
-  const MAX_RETRIES = 8;
-  const INITIAL_DELAY = 3000;
-
-  for (let i = 0; i < MAX_RETRIES; i++) {
-    if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
-
-    try {
-      onStatus(i === 0 ? 'Connecting to servers…' : `Waking up servers… (attempt ${i + 1}/${MAX_RETRIES})`);
-      const res = await fetch(`${API_URL}/health`, { signal, mode: 'cors' });
-      if (res.ok) {
-        onStatus('Servers ready — starting pipeline…');
-        return;
-      }
-    } catch (err) {
-      if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
-    }
-
-    // Exponential backoff: 3s, 4.5s, 6.75s, ...
-    const delay = INITIAL_DELAY * Math.pow(1.5, i);
-    await new Promise(resolve => setTimeout(resolve, delay));
-  }
-
-  // After all retries, try the pipeline anyway — backend might respond differently
-  onStatus('Servers may be slow — attempting pipeline anyway…');
-}
+import { StudioResults, type ApiData } from '../components/StudioResults';
+import { API_URL } from '../lib/api';
+import { useAuth } from '../lib/auth-context';
+import { useSession } from '../lib/session-context';
+import { parseYouTubeUrl } from '../lib/youtube';
 
 export const UrlPage = () => {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { token } = useAuth();
+  const {
+    jobs,
+    jobResults,
+    startOrAttachJob,
+    attachExistingJob,
+    findJobForVideo,
+    recordActivity,
+    setDraftUrl,
+  } = useSession();
+
   const url = searchParams.get('video') || '';
+  const jobIdParam = searchParams.get('job') || '';
+  const projectId = searchParams.get('project') || '';
 
-  const [apiData, setApiData] = useState<ApiData | null>(null);
-  const [error, setError] = useState('');
-  const [wakeStatus, setWakeStatus] = useState('');
+  const [projectData, setProjectData] = useState<ApiData | null>(null);
+  const [projectError, setProjectError] = useState('');
+  const [startError, setStartError] = useState('');
+  const [retrying, setRetrying] = useState(false);
 
+  // Resolve active job either by explicit ?job= param or matching video in session
+  const matchedJob =
+    (jobIdParam ? jobs.find((j) => j.jobId === jobIdParam) : undefined) ||
+    (!projectId && url ? findJobForVideo(url) : undefined);
+
+  const activeJobId = jobIdParam || matchedJob?.jobId || '';
+  const activeJobResult = activeJobId ? jobResults[activeJobId] : undefined;
+
+  // Load saved PostgreSQL project when ?project=<id> is present
   useEffect(() => {
-    if (!url) return;
+    if (!projectId) {
+      setProjectData(null);
+      setProjectError('');
+      return;
+    }
+
     const controller = new AbortController();
-    setApiData(null);
-    setError('');
-    setWakeStatus('');
+    setProjectError('');
 
-    const fetchClips = async () => {
+    const loadSavedProject = async () => {
       try {
-        // Step 1: Wake up the backend (handles Render cold starts)
-        await waitForBackend(controller.signal, setWakeStatus);
-
-        setWakeStatus('');
-
-        // Step 2: Send the actual pipeline request
-        const response = await fetch(`${API_URL}/api/v1/url`, {
-          method: 'POST',
+        if (!token) {
+          throw new Error('Sign in to view saved projects.');
+        }
+        const res = await fetch(`${API_URL}/api/v1/videos/${encodeURIComponent(projectId)}`, {
           signal: controller.signal,
           headers: {
             'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ url }),
         });
-
-        if (!response.ok) {
-          // Try to read the backend's error message
-          const errBody = await response.json().catch(() => null);
-          throw new Error(errBody?.error || `Server error (${response.status})`);
+        const body = await res.json().catch(() => null);
+        if (!res.ok || !body?.data) {
+          throw new Error(body?.error || `Could not load project (${res.status})`);
         }
-
-        const data = await response.json();
-        setApiData(data);
+        const loaded = body as ApiData;
+        setProjectData(loaded);
+        if (loaded.data.sourceUrl) {
+          setDraftUrl(loaded.data.sourceUrl);
+        }
+        recordActivity({
+          kind: 'project',
+          title: 'Opened saved project',
+          detail: loaded.data.videoDetails.title,
+          route: `/url?project=${encodeURIComponent(projectId)}`,
+        });
       } catch (err) {
         if (controller.signal.aborted) return;
-        setError(err instanceof Error ? err.message : 'Something went wrong');
+        setProjectError(err instanceof Error ? err.message : 'Could not load project.');
       }
     };
 
-    fetchClips();
+    void loadSavedProject();
     return () => controller.abort();
-  }, [url]);
+  }, [projectId, token, recordActivity, setDraftUrl]);
 
-  if (!url) return <div className="min-h-[60vh] grid place-items-center text-center px-4"><div><h1 className="text-2xl font-bold mb-3">Start with a YouTube link</h1><button className="btn-nord-cyan px-5 py-3" onClick={() => navigate('/studio')}>Open Creator Studio</button></div></div>;
+  // Attach to ?job=<id> or start/reattach job for ?video=<url> cleanly without restarting on Back/Forward
+  useEffect(() => {
+    if (projectId || !url) return;
+    let cancelled = false;
 
-  if (error) {
+    const parsed = parseYouTubeUrl(url);
+    if (parsed) {
+      setDraftUrl(parsed.canonicalUrl);
+    }
+
+    if (jobIdParam) {
+      attachExistingJob(jobIdParam);
+      return;
+    }
+
+    setStartError('');
+    void startOrAttachJob(url, token)
+      .then((job) => {
+        if (cancelled) return;
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.set('video', job.videoUrl || parsed?.canonicalUrl || url);
+        nextParams.set('job', job.jobId);
+        setSearchParams(nextParams, { replace: true });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setStartError(err instanceof Error ? err.message : 'Failed to start processing.');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, url, jobIdParam, token, startOrAttachJob, attachExistingJob, searchParams, setSearchParams, setDraftUrl]);
+
+  async function handleForceRetry(targetUrl?: string) {
+    const raw = targetUrl || url || matchedJob?.videoUrl || '';
+    if (!raw) return;
+    setRetrying(true);
+    setStartError('');
+    try {
+      const freshJob = await startOrAttachJob(raw, token, { force: true });
+      const nextParams = new URLSearchParams();
+      nextParams.set('video', freshJob.videoUrl);
+      nextParams.set('job', freshJob.jobId);
+      setSearchParams(nextParams, { replace: true });
+    } catch (err) {
+      setStartError(err instanceof Error ? err.message : 'Could not restart processing.');
+    } finally {
+      setRetrying(false);
+    }
+  }
+
+  if (!url && !projectId && !jobIdParam) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh] px-4">
-        <div className="text-center bg-red-900/10 p-10 rounded-3xl border border-red-500/20 max-w-md">
-          <div className="w-14 h-14 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center mx-auto mb-5">
-            <span className="text-2xl">⚠️</span>
-          </div>
-          <h2 className="text-xl text-red-400 font-bold font-display mb-2">Processing Failed</h2>
-          <p className="text-red-200/70 text-sm mb-6">{error}</p>
-          <button
-            onClick={() => navigate('/studio')}
-            className="px-6 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-300 text-sm font-semibold hover:bg-red-500/20 transition-colors cursor-pointer"
-          >
-            ← Try Another Video
+      <div className="min-h-[60vh] grid place-items-center text-center px-4">
+        <div>
+          <h1 className="text-2xl font-bold mb-3">Start with a YouTube link</h1>
+          <button className="btn-nord-cyan px-5 py-3 cursor-pointer" onClick={() => navigate('/studio')}>
+            Open Creator Studio
           </button>
         </div>
       </div>
     );
   }
 
-  if (apiData) {
+  const effectiveError = projectId
+    ? projectError
+    : startError || (matchedJob?.status === 'FAILED' ? matchedJob.error || 'Video processing failed.' : '');
+
+  if (effectiveError) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh] px-4">
+        <div className="text-center bg-red-900/10 p-10 rounded-3xl border border-red-500/20 max-w-md w-full">
+          <div className="w-14 h-14 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center mx-auto mb-5">
+            <span className="text-2xl">⚠️</span>
+          </div>
+          <h2 className="text-xl text-red-400 font-bold font-display mb-2">
+            {projectId ? 'Could Not Open Project' : 'Processing Failed'}
+          </h2>
+          <p className="text-app-muted text-sm mb-6">{effectiveError}</p>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {projectId && !token && (
+              <Link
+                to={`/signin?redirect=${encodeURIComponent(`/url?project=${encodeURIComponent(projectId)}`)}`}
+                className="btn-nord-cyan px-5 py-2.5 text-sm font-semibold"
+              >
+                Sign in &amp; open project
+              </Link>
+            )}
+            {!projectId && (url || matchedJob?.videoUrl) && (
+              <button
+                type="button"
+                disabled={retrying}
+                onClick={() => void handleForceRetry()}
+                className="btn-nord-cyan px-5 py-2.5 text-sm font-semibold cursor-pointer"
+              >
+                {retrying ? 'Retrying…' : 'Try Again'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => navigate('/studio')}
+              className="px-5 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-300 text-sm font-semibold hover:bg-red-500/20 transition-colors cursor-pointer"
+            >
+              ← Back to Creator Studio
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const activeData = projectId ? projectData : activeJobResult;
+
+  if (activeData) {
+    const workspaceKey = projectId
+      ? `project:${projectId}`
+      : activeJobId
+        ? `job:${activeJobId}`
+        : `video:${activeData.data.videoId}`;
+
     return (
       <StudioResults
-        apiData={apiData}
+        apiData={activeData}
+        workspaceKey={workspaceKey}
         onBack={() => navigate('/studio')}
+        onReprocess={
+          activeData.data.sourceUrl
+            ? () => void handleForceRetry(activeData.data.sourceUrl)
+            : undefined
+        }
       />
     );
   }
 
-  return <ProcessingState url={url} wakeStatus={wakeStatus} />;
+  return (
+    <ProcessingState
+      url={url || matchedJob?.videoUrl || `Loading saved project ${projectId}…`}
+      wakeStatus={matchedJob?.wakeStatus}
+      stage={matchedJob?.stage}
+      progress={matchedJob?.progress}
+      message={matchedJob?.message}
+    />
+  );
 };

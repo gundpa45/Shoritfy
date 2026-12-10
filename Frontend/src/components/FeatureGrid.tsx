@@ -1,54 +1,59 @@
-import { Terminal, Cpu, Eye, Sparkles, Hash, Share2, Layers, Check } from 'lucide-react';
+import { Terminal, Cpu, Scissors, FileText, Globe, Download, Layers, Check } from 'lucide-react';
 
 const FEATURES = [
   {
     icon: Terminal,
     tag: 'TRANSCRIPTION ENGINE',
-    title: 'OpenAI Whisper v3 Precision',
-    description: 'Generates sub-second word timestamps and speaker diarization across 50+ languages with 99.4% speech-to-text accuracy.',
+    title: 'Faster-Whisper Speech Engine',
+    description:
+      'Generates timestamped segments across 50+ languages so every spoken insight maps cleanly to exact start and end frames.',
     badge: '50+ Languages',
   },
   {
     icon: Cpu,
     tag: 'HOOK DETECTION',
-    title: 'GPT-4o Virality Scoring',
-    description: 'Analyzes dialogue curiosity loops, emotional climaxes, and assigns virality scores to isolate top 5% retention moments.',
-    badge: '99.2% Hook Accuracy',
+    title: 'Gemini AI Virality Scoring',
+    description:
+      'Compresses long transcripts into smart chunks and scores every segment with Gemini to surface top high-retention moments.',
+    badge: 'Ranked Top 5',
   },
   {
-    icon: Eye,
-    tag: 'COMPUTER VISION',
-    title: 'Active Speaker Auto-Frame',
-    description: 'Tracks faces in real-time using OpenCV to dynamically re-center dual speakers into vertical 9:16 without letterboxing.',
-    badge: '60 FPS Tracking',
+    icon: Scissors,
+    tag: 'VIDEO RENDERING',
+    title: 'Fast FFmpeg MP4 Cutting',
+    description:
+      'Cuts clean H.264 + AAC clips with fast-start streaming metadata so every generated short plays smoothly in browser and mobile.',
+    badge: '1080p MP4',
   },
   {
-    icon: Sparkles,
-    tag: 'KINETIC TYPOGRAPHY',
-    title: 'Alex Hormozi Captions',
-    description: 'Burn energetic word-by-word highlighted captions, emoji pop-ins, and sound effect triggers directly into 4K video streams.',
-    badge: '10+ Preset Styles',
+    icon: FileText,
+    tag: 'SEARCHABLE SCRIPT',
+    title: 'Full Interactive Transcript',
+    description:
+      'Inspect the complete timestamped transcript alongside each clip to verify context, quotes, and key moments instantly.',
+    badge: 'Time-Synced',
   },
   {
-    icon: Hash,
-    tag: 'SEO METADATA',
-    title: 'AI Title & Hashtags Generator',
-    description: 'Automatically drafts high-converting titles, descriptions, and trending hashtags optimized for TikTok and YouTube algorithms.',
-    badge: 'Auto SEO',
+    icon: Globe,
+    tag: 'CLOUD READY',
+    title: 'Works Anywhere Worldwide',
+    description:
+      'Async job pipeline with cold-start recovery and isolated per-job storage so multiple creators can process videos concurrently.',
+    badge: 'Async Queue',
   },
   {
-    icon: Share2,
-    tag: 'PUBLISHING PIPELINE',
-    title: '1-Click Multi-Platform Export',
-    description: 'Schedule and push clips directly to TikTok, Instagram Reels, and YouTube Shorts without leaving the Shortify SaaS workspace.',
+    icon: Download,
+    tag: 'INSTANT DELIVERY',
+    title: '1-Click Direct MP4 Download',
+    description:
+      'Preview clips right in the studio player and download clean MP4 files ready for YouTube Shorts, Reels, and TikTok.',
     badge: 'Direct Export',
-  }
+  },
 ];
 
 export const FeatureGrid = () => {
   return (
     <section className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-app-border" id="features">
-      
       <div className="text-center max-w-3xl mx-auto mb-16">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-app-raised border border-app-border text-app-accent text-xs font-mono font-bold uppercase tracking-wider mb-4">
           <Layers className="w-3.5 h-3.5" /> Full Feature Suite
@@ -57,7 +62,7 @@ export const FeatureGrid = () => {
           Engineered for Maximum Content Leverage
         </h2>
         <p className="text-app-muted text-base sm:text-lg mt-3">
-          Shortify replaces an entire editing agency with automated AI pipelines designed specifically for viral video growth.
+          Shortify combines Whisper, Google Gemini, and FFmpeg into one streamlined pipeline built for modern creators.
         </p>
       </div>
 
@@ -67,11 +72,11 @@ export const FeatureGrid = () => {
           return (
             <div
               key={feature.title}
-              className="nord-card p-6 lg:p-8 flex flex-col justify-between border border-app-border hover:border-app-border transition-all group"
+              className="nord-card p-6 lg:p-8 flex flex-col justify-between border border-app-border hover:border-app-accent/40 transition-all group"
             >
               <div>
                 <div className="flex items-center justify-between mb-6">
-                  <div className="w-10 h-10 rounded-xl bg-app-raised border border-app-border flex items-center justify-center text-app-accent">
+                  <div className="w-10 h-10 rounded-xl bg-app-raised border border-app-border flex items-center justify-center text-app-accent group-hover:scale-105 transition-transform">
                     <Icon className="w-5 h-5" />
                   </div>
                   <span className="px-2.5 py-1 rounded-md bg-app-raised border border-app-border text-[10px] font-mono font-bold text-app-muted">
@@ -93,13 +98,12 @@ export const FeatureGrid = () => {
               </div>
 
               <div className="pt-6 mt-6 border-t border-app-border flex items-center gap-2 text-xs font-mono text-app-muted">
-                <Check className="w-4 h-4 text-app-accent" /> Automated Pipeline Step
+                <Check className="w-4 h-4 text-app-accent" /> Built into Pipeline
               </div>
             </div>
           );
         })}
       </div>
-
     </section>
   );
 };
