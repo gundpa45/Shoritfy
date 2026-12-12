@@ -1,7 +1,11 @@
 import youtubedl from "yt-dlp-exec";
+import ffmpegStatic from "ffmpeg-static";
 import path from "path";
 import fs from "fs";
 import { VIDEO_DIR } from "../../config/paths.js";
+
+const resolvedFfmpegPath =
+  typeof ffmpegStatic === "string" && fs.existsSync(ffmpegStatic) ? ffmpegStatic : undefined;
 
 const inFlightDownloads = new Map<string, Promise<string>>();
 
@@ -53,6 +57,7 @@ async function runSingleDownloadAttempt(url: string, videoId: string, strategyIn
     fragmentRetries: 5,
     extractorRetries: 3,
     socketTimeout: 20,
+    ...(resolvedFfmpegPath ? { ffmpegLocation: resolvedFfmpegPath } : {}),
     addHeader: [
       "User-Agent:Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
       "Accept-Language:en-US,en;q=0.9",

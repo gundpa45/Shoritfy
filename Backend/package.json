@@ -8,7 +8,7 @@
     "dev": "tsx watch server.ts",
     "dev:download": "tsx watch src/test/download.test.ts",
     "build": "npx prisma generate",
-    "start": "npx tsx server.ts",
+    "start": "node src/scripts/prisma-with-dns.mjs db push && npx tsx server.ts",
     "db:check": "npx tsx src/scripts/prisma-with-dns.mjs check",
     "db:push": "node src/scripts/prisma-with-dns.mjs db push",
     "db:pull": "node src/scripts/prisma-with-dns.mjs db pull --print",
