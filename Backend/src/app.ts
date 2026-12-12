@@ -1,11 +1,24 @@
 import express from "express";
 import config from "./config/config.js";
+import prisma from "./config/db.js";
 import { CLIPS_DIR, VIDEO_DIR } from "./config/paths.js";
 import paymentController from "./controllers/payment.controller.js";
 import authRoutes from "./routes/auth.routes.js";
 import paymentRoutes from "./routes/payment.routes.js";
 import urlRoutes from "./routes/url.route.js";
 import videoRoutes from "./routes/video.routes.js";
+import { getActiveBillingMode } from "./services/payment.service.js";
+
+function isOriginAllowed(origin: string, allowedList: string[]): boolean {
+  for (const entry of allowedList) {
+    if (entry === "*" || entry === origin) return true;
+    if (entry.startsWith("https://*.") && origin.startsWith("https://")) {
+      const suffix = entry.slice("https://*".length); // e.g. ".vercel.app"
+      if (origin.endsWith(suffix)) return true;
+    }
+  }
+  return false;
+}
 
 const app = express();
 app.disable("x-powered-by");
@@ -21,7 +34,7 @@ app.use((req, res, next) => {
 
   if (allowAny) {
     res.header("Access-Control-Allow-Origin", "*");
-  } else if (reqOrigin && config.ALLOWED_ORIGINS.includes(reqOrigin)) {
+  } else if (reqOrigin && isOriginAllowed(reqOrigin, config.ALLOWED_ORIGINS)) {
     res.header("Access-Control-Allow-Origin", reqOrigin);
     res.header("Vary", "Origin");
   } else if (config.ALLOWED_ORIGINS[0]) {
@@ -91,6 +104,46 @@ app.get("/health", (req, res) => {
     service: "shortify-backend",
     version: "1.0.0",
     uptime: process.uptime(),
+  });
+});
+
+app.get("/health/connections", async (_req, res) => {
+  let database = "error";
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    database = "connected";
+  } catch {
+    database = "error";
+  }
+
+  let aiService = "unreachable";
+  let aiServiceStatus = 0;
+  try {
+    const aiResp = await fetch(`${config.AI_SERVICE_URL}/health`, {
+      signal: AbortSignal.timeout(8000),
+    });
+    aiServiceStatus = aiResp.status;
+    aiService = aiResp.ok ? "connected" : "error";
+  } catch {
+    aiService = "unreachable";
+  }
+
+  let aiServiceOrigin = config.AI_SERVICE_URL;
+  try {
+    aiServiceOrigin = new URL(config.AI_SERVICE_URL).origin;
+  } catch {
+    // keep raw safe string
+  }
+
+  return res.status(200).json({
+    success: database === "connected" && aiService === "connected",
+    backend: "connected",
+    database,
+    aiService,
+    aiServiceStatus,
+    aiServiceOrigin,
+    allowedOrigins: config.ALLOWED_ORIGINS,
+    billingMode: getActiveBillingMode(),
   });
 });
 
