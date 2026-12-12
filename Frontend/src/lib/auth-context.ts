@@ -1,11 +1,22 @@
 import { createContext, useContext } from 'react';
 
+export interface UserQuota {
+  plan: 'FREE' | 'CREATOR' | 'AGENCY';
+  planLabel: string;
+  limit: number;
+  used: number;
+  remaining: number;
+  exhausted: boolean;
+}
+
 export interface AuthUser {
   id: string;
   email: string;
   name: string | null;
   plan: 'FREE' | 'CREATOR' | 'AGENCY';
+  licenseKey?: string | null;
   creditsUsed: number;
+  quota?: UserQuota;
   purchasedAt: string | null;
   createdAt: string;
 }

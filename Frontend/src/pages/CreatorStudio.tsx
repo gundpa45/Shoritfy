@@ -3,15 +3,20 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   Activity,
   ArrowRight,
+  Check,
   Clock,
   Compass,
+  Copy,
+  CreditCard,
   Film,
   Home,
+  KeyRound,
   LayoutDashboard,
   Link2,
   LogOut,
   Menu,
   Play,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Upload,
@@ -36,6 +41,22 @@ interface SavedProject {
   createdAt: string;
 }
 
+interface BillingOrder {
+  id: string;
+  plan: string;
+  amountCents: number;
+  currency: string;
+  provider: string;
+  status: string;
+  licenseKey: string | null;
+  paidAt: string | null;
+  createdAt: string;
+}
+
+interface CreatorStudioProps {
+  onOpenPricing?: (planName?: string, price?: string) => void;
+}
+
 const samples = [
   { clip: MOCK_CLIPS[0], title: 'Make your opening count', category: 'Creator tips', tone: 'mint' },
   { clip: MOCK_CLIPS[1], title: 'One idea. A new perspective.', category: 'Education', tone: 'violet' },
@@ -50,9 +71,9 @@ function formatRelativeTime(ts: number): string {
   return `${Math.floor(diffMin / 60)}h ago`;
 }
 
-export function CreatorStudio() {
+export function CreatorStudio({ onOpenPricing }: CreatorStudioProps) {
   const navigate = useNavigate();
-  const { user, token, logout } = useAuth();
+  const { user, token, logout, refreshUser } = useAuth();
   const { draftUrl, setDraftUrl, jobs, activities } = useSession();
 
   const [error, setError] = useState('');
@@ -60,9 +81,17 @@ export function CreatorStudio() {
   const [projects, setProjects] = useState<SavedProject[]>([]);
   const [projectsLoading, setProjectsLoading] = useState(false);
 
+  const [orders, setOrders] = useState<BillingOrder[]>([]);
+  const [licenseInput, setLicenseInput] = useState('');
+  const [licenseStatus, setLicenseStatus] = useState('');
+  const [licenseError, setLicenseError] = useState('');
+  const [redeeming, setRedeeming] = useState(false);
+  const [copiedLicense, setCopiedLicense] = useState(false);
+
   useEffect(() => {
     if (!token) {
       setProjects([]);
+      setOrders([]);
       return;
     }
     let cancelled = false;
@@ -82,10 +111,22 @@ export function CreatorStudio() {
       .finally(() => {
         if (!cancelled) setProjectsLoading(false);
       });
+
+    fetch(`${API_URL}/api/v1/billing/status`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (!cancelled && Array.isArray(body?.orders)) {
+          setOrders(body.orders as BillingOrder[]);
+        }
+      })
+      .catch(() => {});
+
     return () => {
       cancelled = true;
     };
-  }, [token, jobs.length]);
+  }, [token, jobs.length, user?.plan]);
 
   async function handleDeleteProject(id: string) {
     if (!token) return;
@@ -93,6 +134,51 @@ export function CreatorStudio() {
     await fetch(`${API_URL}/api/v1/videos/${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${token}` },
+    }).catch(() => {});
+  }
+
+  async function handleRedeemLicense(e: FormEvent) {
+    e.preventDefault();
+    setLicenseError('');
+    setLicenseStatus('');
+    if (!token) {
+      setLicenseError('Sign in to redeem a license key.');
+      return;
+    }
+    const clean = licenseInput.trim().toUpperCase();
+    if (!clean) {
+      setLicenseError('Enter a license key like SHRT-CRTR-XXXX-XXXX-XXXX.');
+      return;
+    }
+    setRedeeming(true);
+    try {
+      const res = await fetch(`${API_URL}/api/v1/billing/redeem`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ licenseKey: clean }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.success) {
+        throw new Error(body?.error || 'Invalid license key.');
+      }
+      setLicenseStatus(`Activated ${body.plan} license!`);
+      setLicenseInput('');
+      await refreshUser();
+    } catch (err) {
+      setLicenseError(err instanceof Error ? err.message : 'Could not redeem license key.');
+    } finally {
+      setRedeeming(false);
+    }
+  }
+
+  function copyUserLicense() {
+    if (!user?.licenseKey) return;
+    navigator.clipboard.writeText(user.licenseKey).then(() => {
+      setCopiedLicense(true);
+      setTimeout(() => setCopiedLicense(false), 2000);
     }).catch(() => {});
   }
 
@@ -104,12 +190,19 @@ export function CreatorStudio() {
       return;
     }
     setDraftUrl(parsed.canonicalUrl);
-    navigate(`/url?video=${encodeURIComponent(parsed.canonicalUrl)}`);
+    const target = `/url?video=${encodeURIComponent(parsed.canonicalUrl)}`;
+    if (!user || !token) {
+      navigate(`/signup?redirect=${encodeURIComponent(target)}`);
+      return;
+    }
+    navigate(target);
   }
 
   const displayName = user?.name || user?.email || 'Guest workspace';
   const avatarInitial = (displayName[0] || 'S').toUpperCase();
   const activeOrRecentJobs = jobs.slice(0, 4);
+  const quotaLimit = user?.quota?.limit ?? 3;
+  const quotaUsed = user?.creditsUsed ?? 0;
 
   return (
     <div className="creator-shell">
@@ -131,7 +224,11 @@ export function CreatorStudio() {
           <span className="creator-avatar">{avatarInitial}</span>
           <div style={{ minWidth: 0 }}>
             <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{displayName}</div>
-            <small>{user ? `${user.plan} plan · ${user.creditsUsed} video(s)` : 'Sign in to save projects'}</small>
+            <small>
+              {user
+                ? `${user.plan} · ${quotaUsed}/${quotaLimit} videos`
+                : 'Free preview · up to 3 videos'}
+            </small>
           </div>
         </div>
         <p className="creator-nav-label">WORKSPACE</p>
@@ -147,6 +244,9 @@ export function CreatorStudio() {
               <Activity size={18} /> Current session ({activeOrRecentJobs.length})
             </a>
           )}
+          <a href="#billing" className="creator-nav-link" onClick={() => setMenuOpen(false)}>
+            <CreditCard size={18} /> Plan &amp; License
+          </a>
           {user && (
             <a href="#projects" className="creator-nav-link" onClick={() => setMenuOpen(false)}>
               <Film size={18} /> Saved projects ({projects.length})
@@ -158,8 +258,12 @@ export function CreatorStudio() {
         </nav>
         <div className="creator-sidebar-note">
           <Sparkles size={19} />
-          <strong>A little inspiration.<br />A lot of possibility.</strong>
-          <p>Start with a video. Find a moment worth sharing.</p>
+          <strong>Pay Once.<br />Clip Forever.</strong>
+          <p>
+            {user?.plan === 'FREE' || !user
+              ? 'Try up to 3 videos free or unlock a one-time license.'
+              : `${user.plan} license active on your account.`}
+          </p>
         </div>
         <Link className="creator-back" to="/">← Back to Shortify</Link>
       </aside>
@@ -215,10 +319,24 @@ export function CreatorStudio() {
               <span><Upload size={14} /> File upload <small>Coming later</small></span>
             </div>
             <button className="creator-button creator-button-primary" type="submit">
-              <Sparkles size={17} /> Find my clips <ArrowRight size={18} />
+              <Sparkles size={17} /> {user ? 'Find my clips' : 'Sign up / Sign in to create'} <ArrowRight size={18} />
             </button>
             <p id="creator-hint" className="creator-hint">
-              {user ? 'Processed clips will be saved to your account history.' : 'Sign in to automatically save generated clips to your account.'}
+              {user ? (
+                `${quotaUsed} of ${quotaLimit} ${user.plan} plan videos used.`
+              ) : (
+                <>
+                  Account required to create videos —{' '}
+                  <Link to="/signin?redirect=%2Fstudio" className="text-app-accent hover:underline font-semibold">
+                    Sign in
+                  </Link>{' '}
+                  or{' '}
+                  <Link to="/signup?redirect=%2Fstudio" className="text-app-accent hover:underline font-semibold">
+                    Create a free account
+                  </Link>
+                  .
+                </>
+              )}
             </p>
           </form>
           <Link className="creator-sample-link" to="/studio/demo">
@@ -301,6 +419,119 @@ export function CreatorStudio() {
             </div>
           </section>
         )}
+
+        <section id="billing" className="creator-samples" style={{ marginBottom: 42 }} aria-labelledby="billing-title">
+          <div className="creator-section-heading">
+            <div>
+              <p className="creator-eyebrow">ONE-TIME LICENSE &amp; QUOTA</p>
+              <h2 id="billing-title">Plan &amp; License Management</h2>
+            </div>
+            <span className="creator-demo-badge">{user ? user.plan : 'GUEST'}</span>
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="p-5 rounded-2xl border border-app-border bg-app-surface flex flex-col justify-between gap-4">
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="text-xs font-mono text-app-accent font-bold uppercase tracking-wider flex items-center gap-1.5">
+                    <ShieldCheck size={14} /> Current Plan
+                  </span>
+                  <span className="text-xs font-mono text-app-muted">
+                    {quotaUsed} / {quotaLimit} videos used
+                  </span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-app-inset border border-app-border overflow-hidden mb-3">
+                  <div
+                    className="h-full bg-app-accent rounded-full transition-all"
+                    style={{ width: `${Math.min(100, Math.round((quotaUsed / Math.max(1, quotaLimit)) * 100))}%` }}
+                  />
+                </div>
+                {user?.licenseKey ? (
+                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-app-inset border border-app-accent/30 text-xs font-mono">
+                    <span className="text-app-accent truncate">{user.licenseKey}</span>
+                    <button
+                      type="button"
+                      onClick={copyUserLicense}
+                      className="text-app-muted hover:text-app-text cursor-pointer shrink-0"
+                      aria-label="Copy license key"
+                    >
+                      {copiedLicense ? <Check size={14} className="text-app-accent" /> : <Copy size={14} />}
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-xs text-app-muted">
+                    Test in Free Sandbox Mode ($0) or upgrade once to unlock lifetime Creator/Agency quotas.
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {(!user || user.plan === 'FREE') && onOpenPricing && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onOpenPricing('Creator Lifetime', '$49 one-time')}
+                      className="btn-nord-cyan px-4 py-2 text-xs font-bold cursor-pointer"
+                    >
+                      Upgrade Creator ($49)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenPricing('Studio Agency', '$149 one-time')}
+                      className="btn-nord-dark px-4 py-2 text-xs font-semibold cursor-pointer"
+                    >
+                      Agency ($149)
+                    </button>
+                  </>
+                )}
+                {user?.plan === 'CREATOR' && onOpenPricing && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenPricing('Studio Agency', '$149 one-time')}
+                    className="btn-nord-dark px-4 py-2 text-xs font-semibold cursor-pointer"
+                  >
+                    Upgrade to Agency ($149)
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="p-5 rounded-2xl border border-app-border bg-app-surface flex flex-col justify-between gap-3">
+              <div>
+                <div className="text-xs font-mono text-app-muted uppercase tracking-wider flex items-center gap-1.5 mb-2">
+                  <KeyRound size={14} className="text-app-accent" /> Activate License Key
+                </div>
+                <form onSubmit={handleRedeemLicense} className="flex gap-2">
+                  <input
+                    type="text"
+                    value={licenseInput}
+                    onChange={(e) => {
+                      setLicenseInput(e.target.value);
+                      setLicenseError('');
+                      setLicenseStatus('');
+                    }}
+                    placeholder="SHRT-CRTR-XXXX-XXXX-XXXX"
+                    className="flex-1 min-w-0 px-3 py-2 bg-app-inset border border-app-border rounded-xl text-xs font-mono text-app-text uppercase focus:outline-none focus:border-app-accent"
+                  />
+                  <button
+                    type="submit"
+                    disabled={redeeming}
+                    className="btn-nord-cyan px-4 py-2 text-xs font-bold cursor-pointer shrink-0"
+                  >
+                    {redeeming ? 'Checking…' : 'Activate'}
+                  </button>
+                </form>
+                {licenseError && <p className="mt-2 text-xs font-mono text-red-400">{licenseError}</p>}
+                {licenseStatus && <p className="mt-2 text-xs font-mono text-app-accent">{licenseStatus}</p>}
+              </div>
+
+              {orders.length > 0 && (
+                <div className="text-[11px] font-mono text-app-subtle border-t border-app-border pt-2.5">
+                  Latest order: <strong className="text-app-text">{orders[0].plan}</strong> · {orders[0].status} ({orders[0].provider})
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
 
         {user && (
           <section id="projects" className="creator-samples" style={{ marginBottom: 42 }} aria-labelledby="projects-title">

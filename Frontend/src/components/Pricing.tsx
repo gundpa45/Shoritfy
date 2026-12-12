@@ -134,7 +134,7 @@ export const Pricing = ({ onSelectPlan }: PricingProps) => {
       </div>
 
       <div className="mt-8 flex items-center justify-center gap-2 text-xs font-mono text-app-subtle">
-        <ShieldCheck className="w-4 h-4 text-app-accent" /> 14-day money-back guarantee • Instant license delivery once checkout is enabled
+        <ShieldCheck className="w-4 h-4 text-app-accent" /> 14-day money-back guarantee • Free Sandbox checkout &amp; instant license delivery active
       </div>
     </section>
   );

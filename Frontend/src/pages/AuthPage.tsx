@@ -145,7 +145,13 @@ export function AuthPage({ mode }: { mode: 'signup' | 'signin' }) {
             <span className="auth-form-icon"><Sparkles size={23} /></span>
             <p className="auth-eyebrow">{signingUp ? 'START YOUR NEXT CHAPTER' : 'YOUR STUDIO IS WAITING'}</p>
             <h1 id="auth-title">{signingUp ? 'Create your Shortify account.' : 'Welcome back.'}</h1>
-            <p>{signingUp ? 'Save generated clips and unlock Creator Studio history.' : 'Sign in to access your saved video projects.'}</p>
+            <p>
+              {safeRedirect.startsWith('/url')
+                ? 'Sign in or create a free account to process your YouTube video and save generated clips.'
+                : signingUp
+                  ? 'Save generated clips and unlock Creator Studio history.'
+                  : 'Sign in to access your saved video projects.'}
+            </p>
           </div>
           <form ref={form} onSubmit={submit} noValidate>
             {signingUp && field('name', 'Your name', 'text', 'name', 'What should we call you?')}
@@ -169,7 +175,7 @@ export function AuthPage({ mode }: { mode: 'signup' | 'signin' }) {
           </p>
           <div className="auth-guest">
             <span>Just looking around?</span>
-            <Link to={safeRedirect}>Explore Creator Studio <ArrowRight size={14} /></Link>
+            <Link to="/studio">Explore Creator Studio <ArrowRight size={14} /></Link>
           </div>
         </section>
       </main>

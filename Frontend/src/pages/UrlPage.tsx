@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams, useNavigate, Link } from 'react-router-dom';
+import { useSearchParams, useNavigate, useLocation, Link } from 'react-router-dom';
+import { Lock } from 'lucide-react';
 import { ProcessingState } from '../components/ProcessingState';
 import { StudioResults, type ApiData } from '../components/StudioResults';
 import { API_URL } from '../lib/api';
@@ -7,10 +8,15 @@ import { useAuth } from '../lib/auth-context';
 import { useSession } from '../lib/session-context';
 import { parseYouTubeUrl } from '../lib/youtube';
 
-export const UrlPage = () => {
+interface UrlPageProps {
+  onOpenPricing?: (planName?: string, price?: string) => void;
+}
+
+export const UrlPage = ({ onOpenPricing }: UrlPageProps) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { token } = useAuth();
+  const location = useLocation();
+  const { user, token, loading: authLoading } = useAuth();
   const {
     jobs,
     jobResults,
@@ -30,7 +36,6 @@ export const UrlPage = () => {
   const [startError, setStartError] = useState('');
   const [retrying, setRetrying] = useState(false);
 
-  // Resolve active job either by explicit ?job= param or matching video in session
   const matchedJob =
     (jobIdParam ? jobs.find((j) => j.jobId === jobIdParam) : undefined) ||
     (!projectId && url ? findJobForVideo(url) : undefined);
@@ -38,22 +43,26 @@ export const UrlPage = () => {
   const activeJobId = jobIdParam || matchedJob?.jobId || '';
   const activeJobResult = activeJobId ? jobResults[activeJobId] : undefined;
 
-  // Load saved PostgreSQL project when ?project=<id> is present
+  useEffect(() => {
+    if (url) {
+      const parsed = parseYouTubeUrl(url);
+      if (parsed) setDraftUrl(parsed.canonicalUrl);
+    }
+  }, [url, setDraftUrl]);
+
   useEffect(() => {
     if (!projectId) {
       setProjectData(null);
       setProjectError('');
       return;
     }
+    if (authLoading || !token) return;
 
     const controller = new AbortController();
     setProjectError('');
 
     const loadSavedProject = async () => {
       try {
-        if (!token) {
-          throw new Error('Sign in to view saved projects.');
-        }
         const res = await fetch(`${API_URL}/api/v1/videos/${encodeURIComponent(projectId)}`, {
           signal: controller.signal,
           headers: {
@@ -84,11 +93,10 @@ export const UrlPage = () => {
 
     void loadSavedProject();
     return () => controller.abort();
-  }, [projectId, token, recordActivity, setDraftUrl]);
+  }, [projectId, token, authLoading, recordActivity, setDraftUrl]);
 
-  // Attach to ?job=<id> or start/reattach job for ?video=<url> cleanly without restarting on Back/Forward
   useEffect(() => {
-    if (projectId || !url) return;
+    if (authLoading || !user || !token || projectId || !url) return;
     let cancelled = false;
 
     const parsed = parseYouTubeUrl(url);
@@ -118,11 +126,11 @@ export const UrlPage = () => {
     return () => {
       cancelled = true;
     };
-  }, [projectId, url, jobIdParam, token, startOrAttachJob, attachExistingJob, searchParams, setSearchParams, setDraftUrl]);
+  }, [authLoading, user, token, projectId, url, jobIdParam, startOrAttachJob, attachExistingJob, searchParams, setSearchParams, setDraftUrl]);
 
   async function handleForceRetry(targetUrl?: string) {
     const raw = targetUrl || url || matchedJob?.videoUrl || '';
-    if (!raw) return;
+    if (!raw || !token) return;
     setRetrying(true);
     setStartError('');
     try {
@@ -151,31 +159,85 @@ export const UrlPage = () => {
     );
   }
 
+  if (!authLoading && (!user || !token)) {
+    const currentRedirect = encodeURIComponent(`${location.pathname}${location.search}`);
+    return (
+      <div className="flex items-center justify-center min-h-[65vh] px-4">
+        <div className="text-center bg-app-surface p-8 sm:p-10 rounded-3xl border border-app-border max-w-md w-full shadow-2xl">
+          <div className="w-14 h-14 rounded-2xl bg-app-accent/15 border border-app-accent/35 text-app-accent flex items-center justify-center mx-auto mb-5">
+            <Lock className="w-6 h-6" />
+          </div>
+          <h2 className="text-xl sm:text-2xl text-app-text font-extrabold font-display mb-2">
+            Account Required to Create Clips
+          </h2>
+          <p className="text-app-muted text-sm mb-4">
+            Sign in or create a free Shortify account to process YouTube videos and save generated clips.
+          </p>
+          {url && (
+            <p className="text-xs font-mono text-app-subtle bg-app-inset border border-app-border rounded-xl px-3 py-2 mb-6 truncate">
+              Queued link: {url}
+            </p>
+          )}
+          <div className="flex flex-col gap-2.5">
+            <Link
+              to={`/signup?redirect=${currentRedirect}`}
+              className="btn-nord-cyan w-full py-3 rounded-xl text-sm font-bold"
+            >
+              Create Free Account (3 Videos Included)
+            </Link>
+            <Link
+              to={`/signin?redirect=${currentRedirect}`}
+              className="btn-nord-dark w-full py-2.5 rounded-xl text-xs font-semibold"
+            >
+              Already have an account? Sign in
+            </Link>
+            <button
+              type="button"
+              onClick={() => navigate('/studio')}
+              className="text-xs font-mono text-app-muted hover:text-app-text mt-2 cursor-pointer"
+            >
+              ← Back to Creator Studio
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const effectiveError = projectId
     ? projectError
     : startError || (matchedJob?.status === 'FAILED' ? matchedJob.error || 'Video processing failed.' : '');
+
+  const isQuotaError =
+    effectiveError.toLowerCase().includes('limit') ||
+    effectiveError.toLowerCase().includes('upgrade');
 
   if (effectiveError) {
     return (
       <div className="flex items-center justify-center min-h-[60vh] px-4">
         <div className="text-center bg-red-900/10 p-10 rounded-3xl border border-red-500/20 max-w-md w-full">
           <div className="w-14 h-14 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center mx-auto mb-5">
-            <span className="text-2xl">⚠️</span>
+            <span className="text-2xl">{isQuotaError ? '🔒' : '⚠️'}</span>
           </div>
           <h2 className="text-xl text-red-400 font-bold font-display mb-2">
-            {projectId ? 'Could Not Open Project' : 'Processing Failed'}
+            {projectId
+              ? 'Could Not Open Project'
+              : isQuotaError
+                ? 'Free Plan Limit Reached'
+                : 'Processing Failed'}
           </h2>
           <p className="text-app-muted text-sm mb-6">{effectiveError}</p>
           <div className="flex flex-wrap items-center justify-center gap-3">
-            {projectId && !token && (
-              <Link
-                to={`/signin?redirect=${encodeURIComponent(`/url?project=${encodeURIComponent(projectId)}`)}`}
-                className="btn-nord-cyan px-5 py-2.5 text-sm font-semibold"
+            {isQuotaError && onOpenPricing && (
+              <button
+                type="button"
+                onClick={() => onOpenPricing('Creator Lifetime', '$49 one-time')}
+                className="btn-nord-cyan px-5 py-2.5 text-sm font-semibold cursor-pointer"
               >
-                Sign in &amp; open project
-              </Link>
+                Unlock Creator License — $49
+              </button>
             )}
-            {!projectId && (url || matchedJob?.videoUrl) && (
+            {!projectId && !isQuotaError && (url || matchedJob?.videoUrl) && (
               <button
                 type="button"
                 disabled={retrying}
@@ -224,7 +286,7 @@ export const UrlPage = () => {
   return (
     <ProcessingState
       url={url || matchedJob?.videoUrl || `Loading saved project ${projectId}…`}
-      wakeStatus={matchedJob?.wakeStatus}
+      wakeStatus={authLoading ? 'Checking your account session…' : matchedJob?.wakeStatus}
       stage={matchedJob?.stage}
       progress={matchedJob?.progress}
       message={matchedJob?.message}

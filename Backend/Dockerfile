@@ -30,5 +30,5 @@ EXPOSE 3200
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD curl -fsS "http://127.0.0.1:${PORT}/health" || exit 1
 
-# Sync schema on startup and run server
-CMD ["sh", "-c", "npx prisma db push && npx tsx server.ts"]
+# Sync schema on startup (with DNS fallback) and run server
+CMD ["sh", "-c", "node src/scripts/prisma-with-dns.mjs db push && npx tsx server.ts"]

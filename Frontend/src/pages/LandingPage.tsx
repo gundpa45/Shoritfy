@@ -4,6 +4,7 @@ import { FeatureGrid } from '../components/FeatureGrid';
 import { Testimonials } from '../components/Testimonials';
 import { Pricing } from '../components/Pricing';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../lib/auth-context';
 
 interface LandingPageProps {
   onOpenPricing: (planName?: string, price?: string) => void;
@@ -11,9 +12,15 @@ interface LandingPageProps {
 
 export const LandingPage = ({ onOpenPricing }: LandingPageProps) => {
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const handleProcessUrl = (url: string) => {
-    navigate(`/url?video=${encodeURIComponent(url)}`);
+    const target = `/url?video=${encodeURIComponent(url)}`;
+    if (!user) {
+      navigate(`/signup?redirect=${encodeURIComponent(target)}`);
+      return;
+    }
+    navigate(target);
   };
 
   return (

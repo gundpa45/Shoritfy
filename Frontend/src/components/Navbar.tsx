@@ -27,7 +27,7 @@ export const Navbar = ({ viewMode, setViewMode, onOpenPricing }: NavbarProps) =>
       (latestJob
         ? `/url?video=${encodeURIComponent(latestJob.videoUrl)}&job=${encodeURIComponent(latestJob.jobId)}`
         : '');
-  const showResumePill = Boolean(resumeHref && resumeHref !== currentFullRoute);
+  const showResumePill = Boolean(user && resumeHref && resumeHref !== currentFullRoute);
 
   const authRedirectQuery =
     location.pathname === '/url' || location.pathname.startsWith('/studio')
@@ -69,6 +69,15 @@ export const Navbar = ({ viewMode, setViewMode, onOpenPricing }: NavbarProps) =>
             <div className="hidden sm:block"><ThemeSwitcher /></div>
             {user ? (
               <div className="hidden md:flex items-center gap-2">
+                {user.plan === 'FREE' && (
+                  <button
+                    type="button"
+                    onClick={onOpenPricing}
+                    className="px-3 py-1.5 rounded-xl bg-app-accent/15 border border-app-accent/40 text-app-accent text-xs font-mono font-bold hover:bg-app-accent/25 transition-colors cursor-pointer"
+                  >
+                    Upgrade
+                  </button>
+                )}
                 <Link
                   to="/studio"
                   className="px-3 py-1.5 rounded-xl bg-app-surface border border-app-border text-xs font-semibold text-app-text hover:border-app-accent transition-colors"

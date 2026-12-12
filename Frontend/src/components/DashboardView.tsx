@@ -65,7 +65,12 @@ export const DashboardView = ({ onBackToLanding }: DashboardViewProps) => {
     const parsed = parseYouTubeUrl(draftUrl);
     if (!parsed) return;
     setDraftUrl(parsed.canonicalUrl);
-    navigate(`/url?video=${encodeURIComponent(parsed.canonicalUrl)}`);
+    const target = `/url?video=${encodeURIComponent(parsed.canonicalUrl)}`;
+    if (!user) {
+      navigate(`/signup?redirect=${encodeURIComponent(target)}`);
+      return;
+    }
+    navigate(target);
   };
 
   const handleExport = () => {

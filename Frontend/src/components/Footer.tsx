@@ -4,7 +4,7 @@ import { Zap, ShieldCheck, Lock } from 'lucide-react';
 export const Footer = () => {
   return (
     <footer className="border-t border-app-border bg-app-bg py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
+      <div className="max-w-7xl mx-auto flex flex-col lg:flex-row items-center justify-between gap-6">
         {/* Brand */}
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-app-raised border border-app-border flex items-center justify-center text-app-accent">
@@ -18,11 +18,14 @@ export const Footer = () => {
           </div>
         </div>
 
-        {/* Navigation & Security */}
-        <div className="flex flex-wrap items-center justify-center gap-6 text-xs font-mono text-app-muted">
+        {/* Navigation & Legal */}
+        <div className="flex flex-wrap items-center justify-center gap-5 text-xs font-mono text-app-muted">
           <Link to="/#features" className="hover:text-app-text transition-colors">Features</Link>
           <Link to="/#pricing" className="hover:text-app-text transition-colors">Pricing</Link>
           <Link to="/studio" className="hover:text-app-text transition-colors">Creator Studio</Link>
+          <Link to="/terms" className="hover:text-app-text transition-colors">Terms</Link>
+          <Link to="/privacy" className="hover:text-app-text transition-colors">Privacy</Link>
+          <Link to="/refunds" className="hover:text-app-text transition-colors">Refunds</Link>
           <span className="flex items-center gap-1.5">
             <ShieldCheck className="w-4 h-4 text-app-accent" /> Whisper + Gemini AI
           </span>

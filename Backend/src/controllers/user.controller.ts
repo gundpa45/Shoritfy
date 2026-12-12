@@ -2,6 +2,8 @@ import type { Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import config from "../config/config.js";
 import prisma from "../config/db.js";
+import { getQuotaSummary } from "../config/plans.js";
+import { syncPaidOrdersForUser } from "../services/payment.service.js";
 import { hashPassword, verifyPassword } from "../utils/password.js";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -11,6 +13,7 @@ function sanitizeUser(user: {
   email: string;
   name: string | null;
   plan: string;
+  licenseKey: string | null;
   creditsUsed: number;
   purchasedAt: Date | null;
   createdAt: Date;
@@ -20,7 +23,9 @@ function sanitizeUser(user: {
     email: user.email,
     name: user.name,
     plan: user.plan,
+    licenseKey: user.licenseKey,
     creditsUsed: user.creditsUsed,
+    quota: getQuotaSummary(user.plan, user.creditsUsed),
     purchasedAt: user.purchasedAt,
     createdAt: user.createdAt,
   };
@@ -50,13 +55,16 @@ async function registerController(req: Request, res: Response) {
       return res.status(409).json({ success: false, error: "An account with this email already exists." });
     }
 
-    const user = await prisma.user.create({
+    const created = await prisma.user.create({
       data: {
         email,
         name: name || email.split("@")[0],
         password: hashPassword(password),
       },
     });
+
+    await syncPaidOrdersForUser(created.id, created.email);
+    const user = (await prisma.user.findUnique({ where: { id: created.id } })) ?? created;
 
     const token = signToken(user);
     return res.status(201).json({
@@ -79,10 +87,13 @@ async function loginController(req: Request, res: Response) {
       return res.status(400).json({ success: false, error: "Email and password are required." });
     }
 
-    const user = await prisma.user.findUnique({ where: { email } });
-    if (!user || !verifyPassword(password, user.password)) {
+    const found = await prisma.user.findUnique({ where: { email } });
+    if (!found || !verifyPassword(password, found.password)) {
       return res.status(401).json({ success: false, error: "Invalid email or password." });
     }
+
+    await syncPaidOrdersForUser(found.id, found.email);
+    const user = (await prisma.user.findUnique({ where: { id: found.id } })) ?? found;
 
     const token = signToken(user);
     return res.status(200).json({

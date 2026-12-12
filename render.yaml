@@ -1,0 +1,58 @@
+services:
+  - type: web
+    name: shortify-ai-service
+    runtime: docker
+    rootDir: AI-Service
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: AI_SERVICE_API_KEY
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        value: "*"
+      - key: WHISPER_MODEL_SIZE
+        value: tiny
+      - key: FFMPEG_MAX_WORKERS
+        value: "1"
+
+  - type: web
+    name: shortify-backend
+    runtime: docker
+    rootDir: Backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: YOUTUBE_API_KEY
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: AI_SERVICE_URL
+        fromService:
+          type: web
+          name: shortify-ai-service
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: AI_SERVICE_API_KEY
+        fromService:
+          type: web
+          name: shortify-ai-service
+          envVarKey: AI_SERVICE_API_KEY
+      - key: ALLOW_SANDBOX_PAYMENTS
+        value: "false"
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false

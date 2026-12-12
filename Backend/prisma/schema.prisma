@@ -13,19 +13,55 @@ enum PlanTier {
   AGENCY
 }
 
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum PaymentProvider {
+  SANDBOX
+  STRIPE
+  RAZORPAY
+  LEMONSQUEEZY
+}
+
 model User {
-  id          String    @id @default(cuid())
-  email       String    @unique
+  id          String         @id @default(cuid())
+  email       String         @unique
   name        String?
   password    String
-  plan        PlanTier  @default(FREE)
-  licenseKey  String?   @unique
+  plan        PlanTier       @default(FREE)
+  licenseKey  String?        @unique
   purchasedAt DateTime?
-  creditsUsed Int       @default(0)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  creditsUsed Int            @default(0)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
 
   videos      Video[]
+  orders      PaymentOrder[]
+}
+
+model PaymentOrder {
+  id              String          @id @default(cuid())
+  userId          String?
+  user            User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  email           String
+  plan            PlanTier
+  amountCents     Int
+  currency        String          @default("USD")
+  provider        PaymentProvider @default(SANDBOX)
+  providerOrderId String?         @unique
+  status          PaymentStatus   @default(PENDING)
+  licenseKey      String?         @unique
+  paidAt          DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([email])
 }
 
 model Video {

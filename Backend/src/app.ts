@@ -1,7 +1,9 @@
 import express from "express";
 import config from "./config/config.js";
 import { CLIPS_DIR, VIDEO_DIR } from "./config/paths.js";
+import paymentController from "./controllers/payment.controller.js";
 import authRoutes from "./routes/auth.routes.js";
+import paymentRoutes from "./routes/payment.routes.js";
 import urlRoutes from "./routes/url.route.js";
 import videoRoutes from "./routes/video.routes.js";
 
@@ -33,6 +35,13 @@ app.use((req, res, next) => {
   }
   next();
 });
+
+// Raw body webhook must be registered BEFORE express.json() for Stripe signature verification
+app.post(
+  "/api/v1/billing/webhook/stripe",
+  express.raw({ type: "application/json", limit: "1mb" }),
+  paymentController.stripeWebhookHandler,
+);
 
 app.use(express.json({ limit: "1mb" }));
 
@@ -67,6 +76,9 @@ app.use("/api/v1/url", rateLimiter);
 app.use("/api/v1/jobs", rateLimiter);
 app.use("/api/v1/register", rateLimiter);
 app.use("/api/v1/login", rateLimiter);
+app.use("/api/v1/billing/checkout", rateLimiter);
+app.use("/api/v1/billing/sandbox/complete", rateLimiter);
+app.use("/api/v1/billing/redeem", rateLimiter);
 
 // ─── Static File Serving ─────────────────────────────────
 app.use("/media/clips", express.static(CLIPS_DIR));
@@ -86,6 +98,7 @@ app.get("/health", (req, res) => {
 app.use("/api/v1", authRoutes);
 app.use("/api/v1", urlRoutes);
 app.use("/api/v1", videoRoutes);
+app.use("/api/v1", paymentRoutes);
 
 app.get("/", (req, res) => {
   res.status(200).json({
@@ -96,6 +109,7 @@ app.get("/", (req, res) => {
       jobs: "POST /api/v1/jobs | GET /api/v1/jobs/:jobId",
       pipeline: "POST /api/v1/url",
       auth: "/api/v1/register | /api/v1/login",
+      billing: "GET /api/v1/billing/plans | POST /api/v1/billing/checkout",
     },
   });
 });

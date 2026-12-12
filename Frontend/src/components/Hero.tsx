@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowUp, Flame, Play, Sparkles, CheckCircle2, Globe, Zap, ShieldCheck, Activity, ArrowRight } from 'lucide-react';
 import { SAMPLE_URLS } from '../mockData';
 import { parseYouTubeUrl } from '../lib/youtube';
+import { useAuth } from '../lib/auth-context';
 import { useSession } from '../lib/session-context';
 
 interface HeroProps {
@@ -10,6 +11,7 @@ interface HeroProps {
 }
 
 export const Hero = ({ onProcessUrl }: HeroProps) => {
+  const { user } = useAuth();
   const { draftUrl, setDraftUrl, jobs } = useSession();
   const [selectedSample, setSelectedSample] = useState<string | null>(null);
   const [inputError, setInputError] = useState('');
@@ -172,7 +174,21 @@ export const Hero = ({ onProcessUrl }: HeroProps) => {
             </p>
           )}
 
-          {activeSessionJob && (
+          {!user && (
+            <p className="mt-2.5 text-xs font-mono text-app-muted">
+              Free account required to process videos —{' '}
+              <Link to="/signin" className="text-app-accent hover:underline font-semibold">
+                Sign in
+              </Link>{' '}
+              or{' '}
+              <Link to="/signup" className="text-app-accent hover:underline font-semibold">
+                Create account
+              </Link>{' '}
+              (3 free clips included).
+            </p>
+          )}
+
+          {user && activeSessionJob && (
             <div className="mt-3 flex justify-center">
               <Link
                 to={`/url?video=${encodeURIComponent(activeSessionJob.videoUrl)}&job=${encodeURIComponent(activeSessionJob.jobId)}`}

@@ -115,7 +115,7 @@ interface BackendJobPayload {
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const { token } = useAuth();
+  const { token, refreshUser } = useAuth();
   const initialRef = useRef<PersistedSessionState | null>(null);
   if (!initialRef.current) {
     initialRef.current = readPersistedState();
@@ -135,6 +135,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const inFlightStartsRef = useRef<Map<string, Promise<SessionJob>>>(new Map());
   const jobsRef = useRef<SessionJob[]>(jobs);
   jobsRef.current = jobs;
+  const tokenRef = useRef<string | null>(token);
+  const prevTokenRef = useRef<string | null>(token);
+  tokenRef.current = token;
+
+  // Clear private user session jobs when signing out
+  useEffect(() => {
+    if (prevTokenRef.current && !token) {
+      setJobs([]);
+      setJobResults({});
+      setActivities([]);
+      setLastWorkRouteState('');
+      try {
+        sessionStorage.removeItem(SESSION_STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+    }
+    prevTokenRef.current = token;
+  }, [token]);
 
   // Persist lightweight session state in sessionStorage so Back/Forward & reloads preserve full context
   useEffect(() => {
@@ -238,19 +257,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           detail: details?.title || resolvedUrl,
           route: `/url?video=${encodeURIComponent(resolvedUrl)}&job=${encodeURIComponent(payload.jobId)}`,
         });
+        void refreshUser();
       }
     },
-    [recordActivity, upsertJob],
+    [recordActivity, refreshUser, upsertJob],
   );
 
   const pollJobUntilComplete = useCallback(
     async (jobId: string, fallbackVideoUrl?: string) => {
       if (activePollersRef.current.has(jobId)) return;
+      const activeToken = tokenRef.current;
+      if (!activeToken) return;
       activePollersRef.current.add(jobId);
 
       try {
         while (true) {
-          const pollRes = await fetch(`${API_URL}/api/v1/jobs/${encodeURIComponent(jobId)}`);
+          const authNow = tokenRef.current;
+          if (!authNow) return;
+          const pollRes = await fetch(`${API_URL}/api/v1/jobs/${encodeURIComponent(jobId)}`, {
+            headers: { Authorization: `Bearer ${authNow}` },
+          });
           if (!pollRes.ok) {
             const errBody = await pollRes.json().catch(() => null);
             upsertJob(jobId, {
@@ -285,8 +311,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [applyJobPayload, upsertJob],
   );
 
-  // Automatically resume any jobs saved in sessionStorage on page load/refresh
+  // Automatically resume any jobs saved in sessionStorage when signed in
   useEffect(() => {
+    if (!token) return;
     for (const job of jobsRef.current) {
       if (
         (job.status === 'QUEUED' || job.status === 'PROCESSING') &&
@@ -295,7 +322,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       ) {
         void pollJobUntilComplete(job.jobId, job.videoUrl);
       } else if (job.status === 'DONE' && !jobResults[job.jobId] && !job.jobId.startsWith('pending_')) {
-        void fetch(`${API_URL}/api/v1/jobs/${encodeURIComponent(job.jobId)}`)
+        void fetch(`${API_URL}/api/v1/jobs/${encodeURIComponent(job.jobId)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
           .then((r) => (r.ok ? r.json() : null))
           .then((payload: BackendJobPayload | null) => {
             if (payload?.data) applyJobPayload(payload, job.videoUrl);
@@ -304,7 +333,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [token]);
 
   // Sync user's recent server-side jobs when logged in
   useEffect(() => {
@@ -361,6 +390,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       authToken: string | null,
       options?: { force?: boolean },
     ): Promise<SessionJob> => {
+      if (!authToken) {
+        throw new Error('Please sign in or create an account to generate clips.');
+      }
       const parsed = parseYouTubeUrl(rawUrl);
       const canonicalUrl = parsed?.canonicalUrl || rawUrl.trim();
       const videoId = parsed?.videoId;
