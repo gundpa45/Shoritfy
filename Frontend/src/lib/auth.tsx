@@ -96,13 +96,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [persistToken],
   );
 
+const loginWithGoogle = useCallback(
+  async (code: string) => {
+    const res = await fetch(`${API_URL}/api/v1/google`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({ code }),
+    });
+
+    const body = await res.json().catch(() => null);
+
+    if (!res.ok || !body?.token) {
+      throw new Error(
+        body?.error || 'Google authentication failed.'
+      );
+    }
+
+    persistToken(body.token);
+    setUser(body.user ?? null);
+  },
+  [persistToken],
+);
   const logout = useCallback(() => {
     persistToken(null);
     setUser(null);
   }, [persistToken]);
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, register, logout, refreshUser }}>
+  <AuthContext.Provider
+      value={{
+        user,
+        token,
+        loading,
+        login,
+        register,
+        loginWithGoogle,
+        logout,
+        refreshUser,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

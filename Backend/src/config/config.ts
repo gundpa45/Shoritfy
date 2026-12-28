@@ -20,7 +20,10 @@ type Config = {
   RAZORPAY_KEY_SECRET: string;
   RAZORPAY_WEBHOOK_SECRET: string;
   ALLOW_SANDBOX_PAYMENTS: boolean;
+  GOOGLE_CLIENT_ID: string;
+  GOOGLE_CLIENT_SECRET: string;
 };
+
 
 const frontendUrl = process.env.FRONTEND_URL || "*";
 const jwtSecret =
@@ -56,6 +59,12 @@ const config: Config = {
   RAZORPAY_WEBHOOK_SECRET: (process.env.RAZORPAY_WEBHOOK_SECRET || "").trim(),
   ALLOW_SANDBOX_PAYMENTS:
     process.env.ALLOW_SANDBOX_PAYMENTS === "true" || process.env.NODE_ENV !== "production",
+
+  GOOGLE_CLIENT_ID:
+    (process.env.GOOGLE_CLIENT_ID || "").trim(),
+
+  GOOGLE_CLIENT_SECRET:
+    (process.env.GOOGLE_CLIENT_SECRET || "").trim(),
 };
 
 export default config;

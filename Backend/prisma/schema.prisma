@@ -7,6 +7,117 @@ datasource db {
   provider = "postgresql"
 }
 
+model User {
+  id    String  @id @default(cuid())
+  email String  @unique
+  name  String?
+
+  // Google Authentication
+  password String?
+  googleId String? @unique
+
+  createdAt    DateTime       @default(now())
+  plan         PlanTier       @default(FREE)
+  licenseKey   String?        @unique
+  purchasedAt  DateTime?
+  creditsUsed  Int            @default(0)
+  updatedAt    DateTime       @updatedAt
+  role         UserRole       @default(USER)
+  orders       PaymentOrder[]
+  UserFeedback UserFeedback[]
+  videos       Video[]
+}
+
+model PaymentOrder {
+  id              String          @id @default(cuid())
+  userId          String?
+  email           String
+  plan            PlanTier
+  amountCents     Int
+  currency        String          @default("USD")
+  provider        PaymentProvider @default(SANDBOX)
+  providerOrderId String?         @unique
+  status          PaymentStatus   @default(PENDING)
+  licenseKey      String?         @unique
+  paidAt          DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  user            User?           @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([email])
+}
+
+model Video {
+  id               String      @id @default(cuid())
+  userId           String?
+  title            String?
+  sourceUrl        String
+  duration         Float?
+  status           VideoStatus @default(UPLOADED)
+  createdAt        DateTime    @default(now())
+  youtubeId        String?
+  channelTitle     String?
+  thumbnail        String?
+  durationIso      String?
+  videoUrl         String?
+  transcript       String?
+  segments         Json?
+  language         String?
+  updatedAt        DateTime    @updatedAt
+  estimatedCostUsd Float?
+  processingMs     Int?
+  clips            Clip[]
+  jobs             Job[]
+  user             User?       @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+}
+
+model Clip {
+  id        String   @id @default(cuid())
+  videoId   String
+  startTime Float
+  endTime   Float
+  outputUrl String?
+  score     Float?
+  reasoning String?
+  createdAt DateTime @default(now())
+  clipIndex Int      @default(1)
+  filename  String?
+  video     Video    @relation(fields: [videoId], references: [id], onDelete: Cascade)
+
+  @@index([videoId])
+}
+
+model Job {
+  id         String    @id @default(cuid())
+  videoId    String
+  stage      JobStage
+  status     JobStatus @default(PENDING)
+  error      String?
+  startedAt  DateTime?
+  finishedAt DateTime?
+  createdAt  DateTime  @default(now())
+  video      Video     @relation(fields: [videoId], references: [id], onDelete: Cascade)
+}
+
+model UserFeedback {
+  id        String   @id
+  userId    String?
+  email     String?
+  pageRoute String   @default("/")
+  rating    Int
+  category  String   @default("EXPERIENCE")
+  message   String
+  status    String   @default("NEW")
+  createdAt DateTime @default(now())
+  User      User?    @relation(fields: [userId], references: [id])
+
+  @@index([createdAt])
+  @@index([status])
+}
+
 enum PlanTier {
   FREE
   CREATOR
@@ -25,99 +136,6 @@ enum PaymentProvider {
   STRIPE
   RAZORPAY
   LEMONSQUEEZY
-}
-
-model User {
-  id          String         @id @default(cuid())
-  email       String         @unique
-  name        String?
-  password    String
-  plan        PlanTier       @default(FREE)
-  licenseKey  String?        @unique
-  purchasedAt DateTime?
-  creditsUsed Int            @default(0)
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
-
-  videos      Video[]
-  orders      PaymentOrder[]
-}
-
-model PaymentOrder {
-  id              String          @id @default(cuid())
-  userId          String?
-  user            User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
-
-  email           String
-  plan            PlanTier
-  amountCents     Int
-  currency        String          @default("USD")
-  provider        PaymentProvider @default(SANDBOX)
-  providerOrderId String?         @unique
-  status          PaymentStatus   @default(PENDING)
-  licenseKey      String?         @unique
-  paidAt          DateTime?
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
-
-  @@index([userId, createdAt])
-  @@index([email])
-}
-
-model Video {
-  id           String      @id @default(cuid())
-  userId       String?
-  user         User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
-
-  youtubeId    String?
-  title        String?
-  channelTitle String?
-  thumbnail    String?
-  durationIso  String?
-  sourceUrl    String
-  videoUrl     String?
-  transcript   String?
-  segments     Json?
-  language     String?
-  duration     Float?
-  status       VideoStatus @default(UPLOADED)
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
-
-  clips        Clip[]
-  jobs         Job[]
-
-  @@index([userId, createdAt])
-}
-
-model Clip {
-  id           String   @id @default(cuid())
-  videoId      String
-  video        Video    @relation(fields: [videoId], references: [id], onDelete: Cascade)
-
-  clipIndex    Int      @default(1)
-  filename     String?
-  startTime    Float
-  endTime      Float
-  outputUrl    String?
-  score        Float?
-  reasoning    String?
-  createdAt    DateTime @default(now())
-
-  @@index([videoId])
-}
-
-model Job {
-  id          String     @id @default(cuid())
-  videoId     String
-  video       Video      @relation(fields: [videoId], references: [id], onDelete: Cascade)
-
-  stage       JobStage
-  status      JobStatus  @default(PENDING)
-  error       String?
-  startedAt   DateTime?
-  finishedAt  DateTime?
-  createdAt   DateTime   @default(now())
 }
 
 enum VideoStatus {
@@ -139,4 +157,9 @@ enum JobStatus {
   PROCESSING
   DONE
   FAILED
+}
+
+enum UserRole {
+  USER
+  ADMIN
 }

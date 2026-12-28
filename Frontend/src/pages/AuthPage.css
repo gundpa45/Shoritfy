@@ -64,3 +64,104 @@
   .auth-guest { flex-wrap: wrap; }
   .auth-footer { letter-spacing: normal; padding-inline: 20px; gap: 15px; line-height: 1.6; }
 }
+
+
+
+/* ========================================
+   Google Authentication
+======================================== */
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 24px 0 20px;
+}
+
+.auth-divider span {
+  flex: 1;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.18;
+}
+
+.auth-divider p {
+  margin: 0;
+  font-size: 13px;
+  opacity: 0.7;
+}
+
+/* Google Button Container */
+
+.auth-google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin-bottom: 20px;
+}
+
+/* Custom Google Button */
+
+.auth-google-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 16px;
+  box-sizing: border-box;
+
+  background: #202124;
+  border: 1px solid #505652;
+  border-radius: 8px;
+
+  color: #f1f3f4;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+
+  cursor: pointer;
+
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.2s ease;
+}
+
+/* Hover Effect */
+
+.auth-google-button:hover:not(:disabled) {
+  background: #292d2b;
+  border-color: #90e5d6;
+}
+
+/* Click Effect */
+
+.auth-google-button:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+/* Keyboard Accessibility */
+
+.auth-google-button:focus-visible {
+  outline: 2px solid #90e5d6;
+  outline-offset: 3px;
+}
+
+/* Disabled State */
+
+.auth-google-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Google Logo */
+
+.auth-google-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
